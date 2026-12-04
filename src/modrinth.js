@@ -52,6 +52,27 @@ async function search({ type, query, version, loader }) {
   }));
 }
 
+// Ficha completa de un proyecto (para la página de detalles)
+async function details(id, { version } = {}) {
+  const pid = encodeURIComponent(String(id));
+  const [p, members, vers] = await Promise.all([
+    getJson(`${API}/project/${pid}`),
+    getJson(`${API}/project/${pid}/members`).catch(() => []),
+    getJson(`${API}/project/${pid}/version`).catch(() => [])
+  ]);
+  const owner = (members.find((m) => m.role === 'Owner') || members[0] || {}).user || {};
+  return {
+    id: p.id, title: p.title, description: p.description, body: String(p.body || '').slice(0, 8000),
+    icon: p.icon_url, author: owner.username || '', downloads: p.downloads, followers: p.followers,
+    updated: p.updated, categories: p.categories || [], loaders: p.loaders || [],
+    license: p.license && (p.license.name || p.license.id) || '',
+    links: { source: p.source_url, issues: p.issues_url, wiki: p.wiki_url, discord: p.discord_url, page: `https://modrinth.com/${p.project_type}/${p.slug}` },
+    gameVersions: (p.game_versions || []).slice(-12).reverse(),
+    gallery: (p.gallery || []).slice(0, 8).map((g) => ({ url: g.url, title: g.title || '' })),
+    versions: vers.slice(0, 12).map((v) => ({ name: v.name, number: v.version_number, type: v.version_type, date: v.date_published, gameVersions: v.game_versions, loaders: v.loaders, downloads: v.downloads, compatible: !!version && v.game_versions.includes(version) }))
+  };
+}
+
 async function install({ type, projectId, version, loader, instanceDir }, seen = new Set(), depth = 0) {
   if (seen.has(projectId) || depth > 3) return [];
   seen.add(projectId);
@@ -119,4 +140,5 @@ function remove(instanceDir, type, filename) {
   if (fs.existsSync(target)) fs.unlinkSync(target);
 }
 
-module.exports = { search, install, list, remove, baseKey, hasMod };
+module.exports = {
+  details, search, install, list, remove, baseKey, hasMod };

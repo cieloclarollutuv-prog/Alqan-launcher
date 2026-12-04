@@ -12,6 +12,7 @@ const auth = require('./src/auth');
 const game = require('./src/game');
 const packs = require('./src/packs');
 const vanilla = require('./src/vanilla');
+const updater = require('./src/updater');
 
 let win = null;
 
@@ -340,4 +341,19 @@ ipcMain.handle('app:openDataDir', async () => {
   const dir = store.sharedDir();
   fs.mkdirSync(dir, { recursive: true });
   await shell.openPath(dir);
+});
+
+/* ---------- Detalles de contenido y actualizaciones ---------- */
+ipcMain.handle('content:details', (_e, { id, version }) => modrinth.details(id, { version }));
+
+ipcMain.handle('update:check', () => updater.check(app.getVersion()));
+ipcMain.handle('update:install', async (_e, asset) => {
+  const file = await updater.fetchAsset(asset, (pct) => emit('update:progress', pct));
+  if (process.platform === 'win32' && /Setup\.exe$/.test(file)) {
+    require('child_process').spawn(file, [], { detached: true, stdio: 'ignore' }).unref();
+    setTimeout(() => app.quit(), 800);
+    return { launched: true, file };
+  }
+  shell.showItemInFolder(file);
+  return { launched: false, file };
 });

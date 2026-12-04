@@ -105,7 +105,7 @@ function applyTheme() {
 /* ---------- Estructura ---------- */
 function renderTop() {
   const acc = selectedAccount();
-  const btn = (tab, label, icn) => h('button', { class: 'tbtn' + (state.tab === tab ? ' active' : ''), onclick: () => go(tab) }, ico(icn), label);
+  const btn = (tab, label, icn) => h('button', { class: 'tbtn' + (state.tab === tab || (tab === 'browse' && state.tab === 'detail') ? ' active' : ''), onclick: () => go(tab) }, ico(icn), label);
   $('#topbar').replaceChildren(
     h('div', { class: 'brand' }, h('img', { class: 'logo', src: 'logo.png', alt: '' }), 'Alqan'),
     h('button', { class: 'tbtn', onclick: () => instanceModal(null) }, ico('plus'), t('addInstance')),
@@ -125,7 +125,7 @@ function go(tab) { state.tab = tab; render(); }
 function render() {
   applyTheme();
   renderTop();
-  const views = { instances: viewInstances, browse: viewBrowse, accounts: viewAccounts, skins: viewSkins, packs: viewPacks, settings: viewSettings };
+  const views = { instances: viewInstances, detail: viewDetail, browse: viewBrowse, accounts: viewAccounts, skins: viewSkins, packs: viewPacks, settings: viewSettings };
   $('#view').replaceChildren(views[state.tab]());
   if (state.tab === 'browse') loadInstalled();
   if (state.tab === 'settings' && state.settingsTab === 'storage') loadStorage();
@@ -343,28 +343,8 @@ async function runSearch() {
 function resultCard(m, inst) {
   const isPack = state.browse.type === 'modpack';
   const btn = h('button', { class: 'primary' }, isPack ? t('createFromPack') : t('install'));
-  btn.addEventListener('click', async () => {
-    btn.disabled = true; btn.textContent = t('installing');
-    try {
-      if (isPack) {
-        const r = await api.installPack(m.id);
-        state.instances = r.instances;
-        await persist({ selectedInstance: r.created });
-        setStatus('', false);
-        go('instances');
-        return;
-      }
-      await api.installContent({ type: state.browse.type, projectId: m.id, instanceId: inst.id });
-      btn.textContent = t('installed');
-      loadInstalled();
-    } catch (e) {
-      setStatus('', false);
-      btn.textContent = t('unavailable');
-      btn.title = cleanError(e);
-      if (isPack) alert(cleanError(e));
-    }
-  });
-  return h('div', { class: 'mod' },
+  btn.addEventListener('click', (e) => { e.stopPropagation(); doInstall(m, btn, inst); });
+  return h('div', { class: 'mod clickable', title: L2('Ver detalles', 'View details'), onclick: () => openDetail(m) },
     m.icon ? h('img', { src: m.icon, alt: '' }) : h('div', { class: 'noicon' }),
     h('div', { class: 'info' }, h('b', null, m.title), h('div', { class: 'desc' }, m.description),
       h('div', { class: 'meta' }, `${m.author} · ${m.downloads.toLocaleString(state.settings.lang)} ${t('downloads')}`)),
@@ -621,6 +601,7 @@ function viewPacks() {
         h('button', { onclick: guard(async () => { if (await api.pack_setIcon({ id, name: p.name })) await reload(true); }) }, ico('image'), L('Icono del paquete', 'Pack icon')),
         h('button', { onclick: guard(async () => { await api.pack_export({ id, name: p.name }); }) }, ico('download'), L('Exportar .zip', 'Export .zip')),
         h('button', { class: 'danger', onclick: guard(async () => { await api.pack_delete({ id, name: p.name }); packSt.name = null; await reload(); }) }, ico('trash'), L('Eliminar', 'Delete')))),
+      quickStart(p, id, guard, reload),
       h('div', { class: 'card' }, h('label', null, L('Añadir o reemplazar una textura', 'Add or replace a texture')),
         h('div', { class: 'sub' }, L('Escribe la ruta dentro de textures/ (o elige una) y selecciona tu PNG. En versiones antiguas (≤1.20.x) los objetos están en "items/" y bloques en "blocks/".', 'Type the path inside textures/ (or pick one) and choose your PNG. In old versions (≤1.20.x) items use "items/" and blocks "blocks/".')),
         h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, target, dl,
@@ -680,9 +661,9 @@ function settingsGeneral() {
       } }, t('save')),
       h('button', { onclick: () => api.openDataDir() }, t('openDir')),
       h('button', { onclick: () => startWizard() }, L2('Asistente de bienvenida', 'Welcome wizard'))),
-    msg,
+    msg, updateCard(),
     h('p', { class: 'sub', style: 'margin-top:14px' }, `Alqan Launcher v${state.appVersion} · MIT`),
-    h('button', { class: 'sm', onclick: () => api.openExternal('https://github.com/cieloclarollutuv-prog/Alqan-launcher') }, 'GitHub'));
+    h('div', { style: 'display:flex;align-items:center;gap:6px' }, h('button', { class: 'sm', onclick: () => api.openExternal('https://github.com/cieloclarollutuv-prog/Alqan-launcher') }, 'GitHub'), secretBtn()));
 }
 
 const L2 = (es, en) => (state.settings.lang === 'en' ? en : es);
@@ -771,6 +752,7 @@ async function boot() {
   }
   render();
   if (firstRun) startWizard();
+  else if (state.settings.autoUpdate !== false) setTimeout(() => { if (!document.querySelector('.wizard')) checkUpdates(false); }, 4000);
 }
 
 boot();

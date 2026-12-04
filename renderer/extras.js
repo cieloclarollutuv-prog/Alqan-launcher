@@ -220,7 +220,7 @@ function viewSkinEditor() {
       h('div', { class: 'sub' }, L('Blanco: capa base · Violeta: capa exterior (sombrero, chaqueta, mangas, pantalón).', 'White: base layer · Purple: outer layer (hat, jacket, sleeves, pants).'))),
     h('div', { class: 'card skin-side' }, ED.prev,
       h('div', { class: 'sub', style: 'text-align:center' }, L('Arrastra para girar', 'Drag to rotate')),
-      name, model, tmpl,
+      name, model, tmpl, edHelpers(L),
       h('div', { class: 'actions' }, apply, save),
       h('div', { class: 'actions', style: 'margin-top:0' },
         h('button', { onclick: () => file.click() }, ico('upload'), L('Importar PNG', 'Import PNG')), h('button', { onclick: edDownload }, ico('download'), 'PNG'),
@@ -306,7 +306,8 @@ function wizardRender() {
         h('li', null, L('Explorar → instala un modpack como Fabulously Optimized con un clic.', 'Explore → install a modpack like Fabulously Optimized in one click.')),
         h('li', null, L('Skins → elige una de la biblioteca o crea la tuya en el editor.', 'Skins → pick one from the library or make your own in the editor.')),
         h('li', null, L('Paquetes → crea o edita tus paquetes de texturas.', 'Packs → create or edit your texture packs.')),
-        h('li', null, L('Ajustes → colores, fondo, tipografía y más. Puedes repetir este asistente allí.', 'Settings → colors, background, font and more. You can rerun this wizard there.'))));
+        h('li', null, L('Ajustes → colores, fondo, tipografía y más. Puedes repetir este asistente allí.', 'Settings → colors, background, font and more. You can rerun this wizard there.'))),
+      h('p', { class: 'sub' }, L('Gracias por usar Alqan Launcher. Con cariño, el equipo de desarrollo de Alqan.', 'Thanks for using Alqan Launcher. With love, the Alqan development team.')));
   }
 
   const dots = h('div', { class: 'wz-dots' }, Array.from({ length: WZ_STEPS }, (_, i) => h('span', { class: 'wz-dot' + (i === WZ.step ? ' on' : '') })));

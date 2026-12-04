@@ -9,7 +9,7 @@
     !define MUI_FINISHPAGE_TITLE "¡Alqan está listo!"
   !endif
   !ifndef MUI_FINISHPAGE_TEXT
-    !define MUI_FINISHPAGE_TEXT "Alqan Launcher se instaló correctamente.$\r$\n$\r$\nCrea tu primera instancia, elige una skin y a jugar."
+    !define MUI_FINISHPAGE_TEXT "Alqan Launcher se instaló correctamente.$\r$\n$\r$\nCrea tu primera instancia, elige una skin y a jugar.$\r$\n$\r$\nGracias por usar Alqan Launcher.$\r$\nCon cariño, el equipo de desarrollo de Alqan."
   !endif
   !insertmacro MUI_PAGE_WELCOME
 !macroend

@@ -42,6 +42,9 @@ contextBridge.exposeInMainWorld('alqan', {
   searchContent: invoke('content:search'),
   installContent: invoke('content:install'),
   listContent: invoke('content:list'),
+  contentDetails: invoke('content:details'),
+  checkUpdate: invoke('update:check'),
+  installUpdate: invoke('update:install'),
   removeContent: invoke('content:remove'),
   installPack: invoke('modpack:install'),
   optimize: invoke('perf:optimize'),
@@ -60,5 +63,6 @@ contextBridge.exposeInMainWorld('alqan', {
   onStatus: listen('game:status'),
   onClosed: listen('game:closed'),
   onTask: listen('task:progress'),
+  onUpdateProgress: listen('update:progress'),
   onAuthCode: listen('auth:code')
 });

@@ -2,6 +2,11 @@
 
 [![Última versión](https://img.shields.io/github/v/release/cieloclarollutuv-prog/Alqan-launcher?label=descargar)](https://github.com/cieloclarollutuv-prog/Alqan-launcher/releases/latest)
 
+## Novedades 2.13
+- Actualizaciones desde el launcher ("Instalar ahora" / "Más tarde")
+- Página de detalles para mods, modpacks, paquetes y shaders
+- Paquetes de recursos y skins más fáciles de crear
+
 ## ⬇️ Descargar
 
 | Sistema | Descarga |

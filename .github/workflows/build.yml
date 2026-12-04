@@ -58,6 +58,10 @@ jobs:
       - name: Versión
         id: v
         run: echo "tag=v$(node -p "require('./src/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Notas de la versión
+        run: |
+          cp src/RELEASE_NOTES.md notes.md
+          printf '\n## Descargar\n- **Windows**: `Alqan-Launcher-Setup.exe` (instalador) o `Alqan-Launcher-Portable.exe`\n- **macOS**: `Alqan-Launcher-mac-*.dmg`\n- **Linux**: `Alqan-Launcher-linux-*.AppImage`\n\nVerifica con `SHA256SUMS.txt`. El instalador no está firmado: Windows/Chrome pueden avisar; pulsa "Más información > Ejecutar de todas formas".\n' >> notes.md
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.v.outputs.tag }}
@@ -65,9 +69,4 @@ jobs:
           target_commitish: ${{ github.sha }}
           make_latest: true
           files: artifacts/*
-          body: |
-            ## Descargar
-            - **Windows**: `Alqan-Launcher-Setup.exe` (instalador) o `Alqan-Launcher-Portable.exe`
-            - **macOS**: `Alqan-Launcher-mac-*.dmg`
-            - **Linux**: `Alqan-Launcher-linux-*.AppImage`
-            Verifica con `SHA256SUMS.txt`. El instalador no está firmado: Windows/Chrome pueden avisar; pulsa "Más información > Ejecutar de todas formas".
+          body_path: notes.md
