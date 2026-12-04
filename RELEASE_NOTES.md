@@ -1,6 +1,5 @@
 ## Novedades
-- Buscador de actualizaciones dentro del launcher: te avisa y eliges "Instalar ahora" o "Más tarde"
-- Página de detalles para mods, modpacks, paquetes y shaders (descripción, galería, versiones)
-- Crear paquetes de recursos más fácil: empieza en 3 pasos con un toque
-- Editor de skins con atajos de teclado y "empezar desde mi skin actual"
-- Mensaje de agradecimiento al terminar la instalación
+- Estilo Minecraft (Ajustes > Apariencia): fuente pixelada, iconos pixelados, botones con relieve y 17 bloques para tus instancias
+- Buscador de versiones de Minecraft: te avisa de cada versión nueva y te deja crear una instancia o actualizar la actual
+- Botón para abrir Minecraft Bedrock en Windows (si ya lo tienes)
+- Los botones de instancia usan iconos del tema en vez de emojis

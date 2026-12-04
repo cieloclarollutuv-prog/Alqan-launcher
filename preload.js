@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('alqan', {
   listContent: invoke('content:list'),
   contentDetails: invoke('content:details'),
   checkUpdate: invoke('update:check'),
+  bedrockOpen: invoke('bedrock:open'),
   installUpdate: invoke('update:install'),
   removeContent: invoke('content:remove'),
   installPack: invoke('modpack:install'),

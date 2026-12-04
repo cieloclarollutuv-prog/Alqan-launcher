@@ -35,9 +35,13 @@ const gradFor = (s) => { let n = 0; for (const c of s) n = (n * 31 + c.charCodeA
 const CUBES = {
   grass: ['#6fbf4a', '#8a5a2b', '#6f4722'], stone: ['#a8a8a8', '#8a8a8a', '#6e6e6e'], dirt: ['#9b6b3d', '#85572d', '#6c4623'],
   sand: ['#eadb9a', '#d8c77f', '#c2b16a'], wood: ['#b8894d', '#9a6f3a', '#7d5a2f'], ice: ['#c4ecff', '#9bd8f5', '#7cc4e6'],
-  gold: ['#ffe066', '#f2c230', '#d9a91c'], lava: ['#ff9a3c', '#e5651b', '#bf4a10'], diamond: ['#7ff3e8', '#46d4c8', '#2fb0a6']
+  gold: ['#ffe066', '#f2c230', '#d9a91c'], lava: ['#ff9a3c', '#e5651b', '#bf4a10'], diamond: ['#7ff3e8', '#46d4c8', '#2fb0a6'],
+  emerald: ['#52e08a', '#2fb866', '#1f8a4c'], iron: ['#e6e6e6', '#c8c8c8', '#a8a8a8'], redstone: ['#d23a2a', '#b02416', '#8a180c'],
+  obsidian: ['#3a2858', '#241638', '#170d26'], netherrack: ['#8c4040', '#6f3030', '#552323'], cobblestone: ['#9a9a9a', '#7c7c7c', '#626262'],
+  tnt: ['#dcd6c2', '#db4438', '#b8342a'], coal: ['#3a3a3a', '#262626', '#181818']
 };
 const cubeIcon = (name) => {
+  if (state.settings.theme && state.settings.theme.mcStyle && CUBES[name]) return `mcicons/${name}.png`;
   const [top, left, right] = CUBES[name] || CUBES.grass;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><polygon points="32,6 58,20 32,34 6,20" fill="${top}"/>` +
     `<polygon points="6,20 32,34 32,60 6,46" fill="${left}"/><polygon points="58,20 32,34 32,60 58,46" fill="${right}"/></svg>`;
@@ -67,6 +71,10 @@ const ICONS = {
 };
 const ico = (name) => {
   const s = h('span', { class: 'ico' });
+  if (state.settings.theme && state.settings.theme.mcStyle && window.PIXICONS && window.PIXICONS[name]) {
+    s.innerHTML = `<svg viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges"><path d="${window.PIXICONS[name]}"/></svg>`;
+    return s;
+  }
   s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="var(--iw)" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`;
   return s;
 };
@@ -100,6 +108,8 @@ function applyTheme() {
   $('#bgimg').style.filter = `blur(${th.blur}px)`;
   $('#bgdim').style.opacity = th.bgImage ? th.dim : 0;
   document.body.classList.toggle('has-bg', !!th.bgImage);
+  document.body.classList.toggle('mc', !!th.mcStyle);
+  if (th.mcStyle) r.setProperty('--font', '"Alqan Pixel",monospace');
 }
 
 /* ---------- Estructura ---------- */
@@ -154,8 +164,8 @@ function viewInstances() {
     h('h3', null, sel.name),
     h('div', { class: 'meta' }, `Minecraft ${sel.version} · ${loaderLabel(sel.loader)} · ${sel.ram} GB`),
     h('button', { class: 'primary', disabled: state.playing || !selectedAccount(), onclick: () => play(sel) }, '▶ ' + t('play')),
-    h('button', { onclick: () => instanceModal(sel) }, '✎ ' + t('edit')),
-    h('button', { onclick: () => { state.browse.type = 'mod'; state.browse.results = null; go('browse'); } }, '✦ ' + t('content')),
+    h('button', { onclick: () => instanceModal(sel) }, ico('brush'), t('edit')),
+    h('button', { onclick: () => { state.browse.type = 'mod'; state.browse.results = null; go('browse'); } }, ico('compass'), t('content')),
     h('button', { disabled: state.playing, onclick: async () => {
       if (!confirm(t('optimizeConfirm'))) return;
       setStatus(t('optimizing'), true, 40);
@@ -166,21 +176,21 @@ function viewInstances() {
         alert(t('optimizeDone') + line('optAdded', r.added) + line('optSkipped', r.skipped) + line('optFailed', r.failed));
         render();
       } catch (e) { setStatus('', false); alert(cleanError(e)); }
-    } }, '⚡ ' + t('optimize')),
+    } }, ico('bolt'), t('optimize')),
     h('button', { onclick: async () => {
       setStatus(L2('Reparando archivos…', 'Repairing files…'), true, 30);
       try { await api.repairInstance(sel.id); setStatus(L2('Reparado: ya puedes jugar.', 'Repaired: you can play now.'), false); }
       catch (e) { setStatus('', false); alert(cleanError(e)); }
     } }, ico('bolt'), L2('Reparar', 'Repair')),
-    h('button', { onclick: () => api.openInstanceFolder(sel.id) }, '📁 ' + t('folder')),
-    h('button', { onclick: async () => { state.instances = await api.duplicateInstance(sel.id); render(); } }, '⧉ ' + t('duplicate')),
-    h('button', { onclick: () => { state.showLog = !state.showLog; render(); } }, '▤ ' + t('console')),
+    h('button', { onclick: () => api.openInstanceFolder(sel.id) }, ico('folder'), t('folder')),
+    h('button', { onclick: async () => { state.instances = await api.duplicateInstance(sel.id); render(); } }, ico('grid'), t('duplicate')),
+    h('button', { onclick: () => { state.showLog = !state.showLog; render(); } }, ico('image'), t('console')),
     state.showLog && h('button', { onclick: () => api.openLog().catch((e) => alert(cleanError(e))) }, '↗ ' + (state.settings.lang === 'en' ? 'Open log file' : 'Abrir registro')),
     h('button', { class: 'danger', onclick: async () => {
       if (!confirm(t('confirmDelete'))) return;
       state.instances = await api.deleteInstance(sel.id);
       render();
-    } }, '🗑 ' + t('delete'))
+    } }, ico('trash'), t('delete'))
   ) : null;
 
   const log = state.showLog ? h('pre', { class: 'log', id: 'log' }, state.log.join('\n')) : null;
@@ -661,7 +671,7 @@ function settingsGeneral() {
       } }, t('save')),
       h('button', { onclick: () => api.openDataDir() }, t('openDir')),
       h('button', { onclick: () => startWizard() }, L2('Asistente de bienvenida', 'Welcome wizard'))),
-    msg, updateCard(),
+    msg, updateCard(), mcUpdateCard(), bedrockCard(),
     h('p', { class: 'sub', style: 'margin-top:14px' }, `Alqan Launcher v${state.appVersion} · MIT`),
     h('div', { style: 'display:flex;align-items:center;gap:6px' }, h('button', { class: 'sm', onclick: () => api.openExternal('https://github.com/cieloclarollutuv-prog/Alqan-launcher') }, 'GitHub'), secretBtn()));
 }
@@ -687,7 +697,7 @@ function settingsAppearance() {
       h('input', { type: 'range', min, max, step, value: th[key], oninput: (e) => { th[key] = Number(e.target.value); out.textContent = fmt(th[key]); applyTheme(); }, onchange: save })];
   };
 
-  return h('div', { class: 'card' },
+  return h('div', null, mcStyleCard(save), h('div', { class: 'card' },
     h('label', null, t('presets') + (th.preset === 'custom' ? ` (${t('pCustom')})` : '')),
     h('div', { class: 'actions', style: 'margin:0 0 10px' }, presetBtns),
     h('div', { class: 'swatches' }, picker('bg', t('cBg')), picker('panel', t('cPanel')), picker('text', t('cText')), picker('accent', t('cAccent'))),
@@ -703,7 +713,7 @@ function settingsAppearance() {
       h('button', { onclick: async () => { const url = await api.pickBgImage(); if (url) { th.bgImage = url; await save(); render(); } } }, t('pickImage')),
       th.bgImage && h('button', { class: 'danger', onclick: async () => { th.bgImage = ''; await save(); render(); } }, t('removeImage'))),
     th.bgImage && slider('dim', t('dim'), 0, 1, 0.05, (v) => Math.round(v * 100) + '%'),
-    th.bgImage && slider('blur', t('blur'), 0, 20, 1, (v) => v + ' px'));
+    th.bgImage && slider('blur', t('blur'), 0, 20, 1, (v) => v + ' px')));
 }
 
 function settingsStorage() {
@@ -753,6 +763,7 @@ async function boot() {
   render();
   if (firstRun) startWizard();
   else if (state.settings.autoUpdate !== false) setTimeout(() => { if (!document.querySelector('.wizard')) checkUpdates(false); }, 4000);
+  if (state.settings.autoUpdate !== false) setTimeout(() => checkMinecraft(false).catch(() => {}), 9000);
 }
 
 boot();

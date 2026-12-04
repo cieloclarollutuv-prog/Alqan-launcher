@@ -255,3 +255,72 @@ function openLibraryPlea() {
   };
   draw();
 }
+
+/* ---------- Buscador de versiones de Minecraft ---------- */
+async function checkMinecraft(manual) {
+  const L = L2;
+  const list = await api.listVersions(false);
+  const latest = (list.find((v) => v.type === 'release') || {}).id;
+  if (!latest) throw new Error('sin versiones');
+  const seen = state.settings.mcSeen;
+  if (!seen && !manual) { await persist({ mcSeen: latest }); return { latest, isNew: false }; }
+  const isNew = manual ? !state.instances.some((i) => i.version === latest) : latest !== seen;
+  if (isNew) showMcModal(latest);
+  return { latest, isNew };
+}
+function showMcModal(latest) {
+  const L = L2;
+  const sel = selectedInstance();
+  const done = async () => { await persist({ mcSeen: latest }); closeModal(); };
+  const create = h('button', { class: 'primary', onclick: async () => {
+    state.instances = await api.saveInstance({ name: 'Minecraft ' + latest, version: latest, loader: 'vanilla', ram: 4, jvmArgs: '' });
+    await persist({ selectedInstance: state.instances[state.instances.length - 1].id, mcSeen: latest });
+    closeModal(); go('instances');
+  } }, L('Crear instancia con ' + latest, 'Create instance with ' + latest));
+  const upd = sel && sel.version !== latest && h('button', { onclick: async () => {
+    if (!confirm(L('Se cambiará la versión de "' + sel.name + '" a ' + latest + '. Haz una copia de tus mundos antes; algunos mods pueden no funcionar. ¿Continuar?', 'This changes "' + sel.name + '" to ' + latest + '. Back up your worlds first; some mods may not work. Continue?'))) return;
+    state.instances = await api.saveInstance({ id: sel.id, name: sel.name, version: latest, loader: sel.loader, ram: sel.ram, jvmArgs: sel.jvmArgs || '', icon: sel.icon });
+    await done(); go('instances');
+  } }, L('Actualizar "' + sel.name + '"', 'Update "' + sel.name + '"'));
+  openModal(h('div', { class: 'upd' },
+    h('div', { class: 'upd-icon' }, ico('compass')),
+    h('h2', { style: 'text-align:center;margin:10px 0 2px' }, L('Nueva versión de Minecraft', 'New Minecraft version')),
+    h('div', { class: 'sub', style: 'text-align:center' }, L(`Minecraft ${latest} ya está disponible.`, `Minecraft ${latest} is available.`)),
+    h('div', { class: 'actions', style: 'justify-content:center;flex-direction:column;align-items:stretch' }, create, upd, h('button', { onclick: done }, L('Más tarde', 'Later')))));
+}
+function mcUpdateCard() {
+  const L = L2;
+  const msg = h('div', { class: 'sub', style: 'margin:8px 0 0' });
+  const btn = h('button', { onclick: async () => {
+    btn.disabled = true; msg.style.color = ''; msg.textContent = L('Buscando…', 'Checking…');
+    try { const r = await checkMinecraft(true); msg.textContent = r.isNew ? '' : L(`Ya tienes una instancia con la última versión (${r.latest}).`, `You already have the latest version (${r.latest}).`); }
+    catch { msg.style.color = 'var(--danger)'; msg.textContent = L('No se pudo comprobar. Revisa tu internet.', 'Could not check. Check your connection.'); }
+    btn.disabled = false;
+  } }, ico('compass'), L('Buscar versiones de Minecraft', 'Check Minecraft versions'));
+  return h('div', { class: 'card', style: 'margin-top:14px' }, h('b', null, 'Minecraft Java'),
+    h('div', { class: 'sub' }, L('Te avisa cuando sale una versión nueva y te deja crear una instancia o actualizar la actual.', 'Tells you when a new version is out and lets you create an instance or update the current one.')),
+    h('div', { class: 'actions', style: 'margin-top:8px' }, btn), msg);
+}
+
+/* ---------- Bedrock ---------- */
+function bedrockCard() {
+  const L = L2;
+  const msg = h('div', { class: 'sub', style: 'margin:8px 0 0' });
+  return h('div', { class: 'card', style: 'margin-top:14px' }, h('b', null, 'Minecraft Bedrock (Windows)'),
+    h('div', { class: 'sub' }, L('Alqan no puede descargar ni instalar Bedrock: es un juego aparte, comprado y gestionado por Microsoft Store/Xbox, y se actualiza allí. Si ya lo tienes en Windows, puedes abrirlo desde aquí.',
+      'Alqan cannot download or install Bedrock: it is a separate game bought and managed through Microsoft Store/Xbox, and it updates there. If you already own it on Windows you can open it from here.')),
+    h('div', { class: 'actions', style: 'margin-top:8px' },
+      h('button', { onclick: async () => { msg.style.color = ''; msg.textContent = ''; try { await api.bedrockOpen(); } catch (e) { msg.style.color = 'var(--danger)'; msg.textContent = cleanError(e); } } }, ico('grid'), L('Abrir Bedrock', 'Open Bedrock')),
+      h('button', { onclick: () => api.openExternal('https://www.minecraft.net/download') }, ico('download'), L('Descargas oficiales', 'Official downloads'))), msg);
+}
+
+/* ---------- Estilo Minecraft (Personalización) ---------- */
+function mcStyleCard(save) {
+  const L = L2;
+  const th = state.settings.theme, on = !!th.mcStyle;
+  return h('div', { class: 'card', style: 'margin-bottom:12px' }, h('b', null, L('Estilo Minecraft', 'Minecraft style')),
+    h('div', { class: 'sub' }, L('Fuente pixelada, iconos pixelados, botones con relieve y bloques en tus instancias. La tipografía oficial de Minecraft es de Mojang y no se puede incluir; Alqan usa una fuente propia parecida.',
+      'Pixel font, pixel icons, bevelled buttons and blocks for your instances. Minecraft\'s official typeface belongs to Mojang and cannot be bundled; Alqan uses its own similar font.')),
+    h('div', { class: 'actions', style: 'margin-top:8px' },
+      h('button', { class: on ? '' : 'primary', onclick: async () => { th.mcStyle = !on; await save(); render(); } }, on ? L('Desactivar estilo Minecraft', 'Turn Minecraft style off') : L('Activar estilo Minecraft', 'Turn Minecraft style on'))));
+}

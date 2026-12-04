@@ -2,6 +2,9 @@
 
 [![Última versión](https://img.shields.io/github/v/release/cieloclarollutuv-prog/Alqan-launcher?label=descargar)](https://github.com/cieloclarollutuv-prog/Alqan-launcher/releases/latest)
 
+## Novedades 2.14
+- Estilo Minecraft, buscador de versiones de Minecraft y botón de Bedrock
+
 ## Novedades 2.13
 - Actualizaciones desde el launcher ("Instalar ahora" / "Más tarde")
 - Página de detalles para mods, modpacks, paquetes y shaders

@@ -343,6 +343,12 @@ ipcMain.handle('app:openDataDir', async () => {
   await shell.openPath(dir);
 });
 
+/* ---------- Bedrock (solo abre la app oficial si ya la tienes: Windows) ---------- */
+ipcMain.handle('bedrock:open', async () => {
+  if (process.platform !== 'win32') throw new Error('Minecraft Bedrock para PC solo existe en Windows. En otros sistemas no se puede abrir desde aquí.');
+  await shell.openExternal('minecraft://');
+});
+
 /* ---------- Detalles de contenido y actualizaciones ---------- */
 ipcMain.handle('content:details', (_e, { id, version }) => modrinth.details(id, { version }));
 

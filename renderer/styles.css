@@ -210,3 +210,14 @@ button.primary .ico{color:inherit}
 .poll-row { display: grid; grid-template-columns: 28px 1fr 28px; gap: 8px; align-items: center; margin-top: 8px; }
 .poll-track { height: 10px; border-radius: 99px; background: var(--panel2); overflow: hidden; } .poll-fill { height: 100%; } .poll-fill.yes { background: var(--ok); } .poll-fill.no { background: var(--danger); }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Estilo Minecraft */
+@font-face { font-family: 'Alqan Pixel'; src: url(fonts/AlqanPixel.ttf); }
+body.mc { -webkit-font-smoothing: none; text-rendering: optimizeSpeed; }
+body.mc h1 { font-size: 28px; } body.mc h2, body.mc .brand { font-size: 14px; }
+body.mc .sub, body.mc label, body.mc button.sm, body.mc .meta, body.mc .badge, body.mc .desc, body.mc .tmeta { font-size: 14px; }
+body.mc button, body.mc input, body.mc select, body.mc textarea, body.mc .card, body.mc .modal, body.mc .tile, body.mc .mod,
+body.mc .side, body.mc .row-item, body.mc .badge, body.mc .tbtn, body.mc .ticon, body.mc .notice, body.mc .upd-icon { border-radius: 0 !important; }
+body.mc button { border: 2px solid #000a; box-shadow: inset -2px -2px 0 #0005, inset 2px 2px 0 #fff3; }
+body.mc .ticon, body.mc .mod img, body.mc .logo, body.mc .upd-icon { image-rendering: pixelated; }
+body.mc .ico svg { shape-rendering: crispEdges; }
