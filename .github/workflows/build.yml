@@ -20,6 +20,7 @@ jobs:
           - os: ubuntu-latest
             script: dist:linux
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,6 +42,7 @@ jobs:
           if-no-files-found: error
 
   release:
+    if: ${{ always() }}
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -50,6 +52,8 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+      - name: Comprobar que está el instalador de Windows
+        run: test -f artifacts/Alqan-Launcher-Setup.exe
       - name: Huellas SHA-256
         run: cd artifacts && sha256sum *.exe *.dmg *.AppImage 2>/dev/null > SHA256SUMS.txt || true
       - uses: actions/checkout@v4
