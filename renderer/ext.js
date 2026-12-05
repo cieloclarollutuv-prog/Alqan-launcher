@@ -44,7 +44,12 @@ function viewExtensions() {
     h('div', { class: 'actions' },
       h('button', { class: 'primary', onclick: () => { resetCreator(); go('extcreate'); } }, ico('plus'), L('Crear extensión', 'Create extension')),
       h('button', { onclick: run(async () => { const id = await api.extInstall(); if (id) await reloadExt(); }) }, ico('download'), L('Instalar desde archivo', 'Install from file')),
+      h('button', { onclick: run(async () => { EXT.cat = await api.catalogList(); render(); }) }, ico('compass'), L('Catálogo de la comunidad', 'Community catalog')),
+      h('button', { onclick: run(async () => { const n = prompt(L('Nombre de tu extensión', 'Extension name')); if (!n) return; const a = prompt(L('Tu nombre de autor', 'Your author name')) || ''; if (await api.catalogPublish({ name: n, author: a })) alert(L('¡Publicada!', 'Published!')); }) }, ico('plus'), L('Publicar un archivo', 'Publish a file')),
       h('button', { onclick: () => api.extOpenFolder() }, ico('folder'), L('Abrir carpeta', 'Open folder'))));
+  if (EXT.cat) root.append(h('h2', { class: 'home-h' }, L('Catálogo de la comunidad', 'Community catalog')),
+    EXT.cat.length ? h('div', { class: 'list' }, EXT.cat.map((c) => h('div', { class: 'row-item' }, h('div', { class: 'grow' }, h('b', null, c.name), ' ', h('span', { class: 'meta' }, `v${c.version} · ${c.author} · ${c.downloads}↓`), h('div', { class: 'meta' }, c.description)),
+      h('button', { class: 'primary', onclick: run(async () => { await api.catalogInstall(c.id); await reloadExt(); }) }, ico('download'), L('Instalar', 'Install'))))) : h('div', { class: 'empty' }, L('Aún no hay extensiones publicadas.', 'No published extensions yet.')));
   if (!EXT.list.length) root.append(h('div', { class: 'empty' }, L('Aún no hay extensiones. Crea una o instala un archivo .alqanext.', 'No extensions yet. Create one or install a .alqanext file.')));
   else root.append(h('div', { class: 'list' }, EXT.list.map((e) => h('div', { class: 'row-item' },
     h('div', { class: 'grow' }, h('b', null, e.name), ' ', h('span', { class: 'meta' }, `v${e.version}${e.author ? ' · ' + e.author : ''}`),

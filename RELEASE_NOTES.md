@@ -1,7 +1,5 @@
-## Alqan Launcher 2.16.0
+## Alqan Launcher 2.17.0
 
-**Rediseño (Prism + Lunar):** barra lateral con secciones, pantalla de Inicio con tu instancia y novedades de Minecraft, y botón Jugar siempre visible. En pantallas angostas la barra se vuelve de solo iconos.
+**Catálogo de extensiones de la comunidad:** en Extensiones puedes ver las extensiones publicadas por otros e instalarlas con un clic, y publicar la tuya con "Publicar un archivo". Las publicaciones aparecen de inmediato.
 
-**Más loaders:** ahora puedes crear instancias con **Forge** y **NeoForge** (además de Vanilla, Fabric y Quilt). El launcher instala el loader oficial automáticamente.
-
-⚠️ Forge/NeoForge están probados con simulaciones, no con instalaciones reales: si falla alguno, avisa en Issues. El instalador sigue sin firmar (SmartScreen puede advertir).
+Las extensiones son solo estilo y datos (no ejecutan código). El catálogo usa el servidor de Alqan en Base44; aún no está probado con tráfico real. El instalador sigue sin firmar.
