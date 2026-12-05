@@ -106,7 +106,7 @@ ipcMain.handle('instances:save', (_e, data) => {
   const clean = {
     name: String(data.name || 'Instancia').slice(0, 40),
     version: String(data.version),
-    loader: ['vanilla', 'fabric', 'quilt'].includes(data.loader) ? data.loader : 'vanilla',
+    loader: ['vanilla', 'fabric', 'quilt', 'forge', 'neoforge'].includes(data.loader) ? data.loader : 'vanilla',
     ram: Math.min(32, Math.max(1, Math.round(Number(data.ram) || 4))),
     jvmArgs: String(data.jvmArgs || '').slice(0, 500),
     ...(/^(cube:[a-z]+|file)$/.test(data.icon) ? { icon: data.icon } : {})
@@ -373,6 +373,14 @@ ipcMain.handle('update:install', async (_e, asset) => {
   }
   shell.showItemInFolder(file);
   return { launched: false, file };
+});
+
+ipcMain.handle('loaders:check', async (_e, { loader, version }) => (require('./src/loaders').resolveInstaller(loader, version)).then((r) => r.version));
+
+ipcMain.handle('news:get', async () => {
+  const j = await require('./src/net').getJson('https://launchercontent.mojang.com/v2/javaPatchNotes.json');
+  const abs = (u) => (u ? (/^https:\/\//.test(u) ? u : 'https://launchercontent.mojang.com' + u) : null);
+  return (j.entries || []).slice(0, 6).map((e) => ({ title: String(e.title || ''), version: String(e.version || ''), date: e.date, text: String(e.shortText || '').slice(0, 220), image: abs(e.image && e.image.url) }));
 });
 
 /* ---------- Extensiones ---------- */

@@ -97,7 +97,7 @@ async function launch({ instanceId, accountId, noPerf }, emit) {
     const version = { number: inst.version, type: 'release' };
     if (inst.loader && inst.loader !== 'vanilla') {
       log(`Preparando ${inst.loader}...`);
-      version.custom = await ensureLoader(root, inst.loader, inst.version);
+      version.custom = await ensureLoader(root, inst.loader, inst.version, { javaPath, log });
     }
 
     // Assets: se verifican y reparan antes de arrancar (si no hay internet, se sigue con lo que haya)
@@ -181,7 +181,7 @@ async function repair(instanceId, emit) {
   if (running) throw new Error('Cierra el juego antes de reparar');
   const root = store.sharedDir();
   let custom = null;
-  if (inst.loader && inst.loader !== 'vanilla') custom = await ensureLoader(root, inst.loader, inst.version);
+  if (inst.loader && inst.loader !== 'vanilla') custom = await ensureLoader(root, inst.loader, inst.version, { log: (l) => emit('game:log', l) });
   resetVersionFiles(root, inst.version, custom);
   await seedVersionJson(root, inst.version, custom);
   await ensureAssets(root, inst.version, (l) => emit('game:log', l), (task, total) => emit('game:progress', { type: 'assets', task, total }), custom);

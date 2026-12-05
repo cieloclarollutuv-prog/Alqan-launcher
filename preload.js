@@ -44,7 +44,7 @@ contextBridge.exposeInMainWorld('alqan', {
   listContent: invoke('content:list'),
   contentDetails: invoke('content:details'),
   checkUpdate: invoke('update:check'),
-  bedrockOpen: invoke('bedrock:open'),
+  bedrockOpen: invoke('bedrock:open'), checkLoader: invoke('loaders:check'), getNews: invoke('news:get'),
   extList: invoke('ext:list'), extBundle: invoke('ext:bundle'), extToggle: invoke('ext:toggle'), extRemove: invoke('ext:remove'),
   extInstall: invoke('ext:install'), extInstallBuilt: invoke('ext:installBuilt'), extExport: invoke('ext:export'),
   extPickFont: invoke('ext:pickFont'), extOpenFolder: invoke('ext:openFolder'), appMemory: invoke('app:memory'),

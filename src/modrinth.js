@@ -15,6 +15,8 @@ const TYPES = {
 function loaderList(loader) {
   if (loader === 'quilt') return ['quilt', 'fabric'];
   if (loader === 'fabric') return ['fabric'];
+  if (loader === 'forge') return ['forge'];
+  if (loader === 'neoforge') return ['neoforge'];
   return [];
 }
 

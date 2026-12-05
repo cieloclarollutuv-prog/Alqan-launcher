@@ -26,7 +26,7 @@ function h(tag, props, ...kids) {
 }
 
 const cleanError = (e) => String(e && e.message ? e.message : e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-const loaderLabel = (l) => ({ vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt' }[l] || l);
+const loaderLabel = (l) => ({ vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt', forge: 'Forge', neoforge: 'NeoForge' }[l] || l);
 const fmtSize = (b) => (b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : (b / 1048576).toFixed(1) + ' MB');
 const selectedInstance = () => state.instances.find((i) => i.id === state.settings.selectedInstance) || state.instances[0] || null;
 const selectedAccount = () => state.accounts.find((a) => a.id === state.settings.selectedAccount) || state.accounts[0] || null;
@@ -61,6 +61,7 @@ function avatarEl(acc, size) {
 
 /* ---------- Iconos (SVG de trazo, se adaptan al tema) ---------- */
 const ICONS = {
+  home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
   puzzle: '<path d="M9 4h6v3.5a2 2 0 1 1 0 4V15h-3.5a2 2 0 1 0-4 0H4V9h3.5a2 2 0 1 0 0-4z" transform="translate(2 2) scale(.84)"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
   compass: '<circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>', skin: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/>',
@@ -116,20 +117,27 @@ function applyTheme() {
 
 /* ---------- Estructura ---------- */
 function renderTop() {
-  const acc = selectedAccount();
-  const btn = (tab, label, icn) => h('button', { class: 'tbtn' + (state.tab === tab || (tab === 'browse' && state.tab === 'detail') || (tab === 'extensions' && state.tab === 'extcreate') ? ' active' : ''), onclick: () => go(tab) }, ico(icn), label);
+  const acc = selectedAccount(), en = state.settings.lang === 'en';
+  const on = (tab) => state.tab === tab || (tab === 'browse' && state.tab === 'detail') || (tab === 'extensions' && state.tab === 'extcreate');
+  const btn = (tab, label, icn) => h('button', { class: 'tbtn' + (on(tab) ? ' active' : ''), title: label, onclick: () => go(tab) }, ico(icn), h('span', { class: 'lbl' }, label));
+  const group = (label) => h('div', { class: 'tgroup' }, label);
   $('#topbar').replaceChildren(
-    h('div', { class: 'brand' }, h('img', { class: 'logo', src: 'logo.png', alt: '' }), 'Alqan'),
-    h('button', { class: 'tbtn', onclick: () => instanceModal(null) }, ico('plus'), t('addInstance')),
-    btn('instances', state.settings.lang === 'en' ? 'Instances' : 'Instancias', 'grid'),
+    h('div', { class: 'brand' }, h('img', { class: 'logo', src: 'logo.png', alt: '' }), h('span', { class: 'lbl' }, 'Alqan')),
+    h('button', { class: 'tbtn cta', title: t('addInstance'), onclick: () => instanceModal(null) }, ico('plus'), h('span', { class: 'lbl' }, t('addInstance'))),
+    group(en ? 'Play' : 'Jugar'),
+    btn('home', en ? 'Home' : 'Inicio', 'home'),
+    btn('instances', en ? 'Instances' : 'Instancias', 'grid'),
+    group(en ? 'Discover' : 'Descubrir'),
     btn('browse', t('explore'), 'compass'),
     btn('skins', 'Skins', 'skin'),
-    btn('packs', state.settings.lang === 'en' ? 'Packs' : 'Paquetes', 'brush'),
-    btn('extensions', state.settings.lang === 'en' ? 'Extensions' : 'Extensiones', 'puzzle'),
+    btn('packs', en ? 'Packs' : 'Paquetes', 'brush'),
+    group(en ? 'Customize' : 'Personalizar'),
+    btn('extensions', en ? 'Extensions' : 'Extensiones', 'puzzle'),
     h('div', { class: 'spacer' }),
+    playDock(),
     btn('settings', t('settings'), 'gear'),
-    h('button', { class: 'tbtn chip' + (state.tab === 'accounts' ? ' active' : ''), onclick: () => go('accounts') },
-      acc ? avatarEl(acc, 20) : ico('user'), acc ? acc.name : t('accounts'))
+    h('button', { class: 'tbtn chip' + (state.tab === 'accounts' ? ' active' : ''), title: acc ? acc.name : t('accounts'), onclick: () => go('accounts') },
+      acc ? avatarEl(acc, 20) : ico('user'), h('span', { class: 'lbl' }, acc ? acc.name : t('accounts')))
   );
 }
 
@@ -138,7 +146,7 @@ function go(tab) { state.tab = tab; render(); }
 function render() {
   applyTheme();
   renderTop();
-  const views = { instances: viewInstances, extensions: viewExtensions, extcreate: viewExtCreate, detail: viewDetail, browse: viewBrowse, accounts: viewAccounts, skins: viewSkins, packs: viewPacks, settings: viewSettings };
+  const views = { home: viewHome, instances: viewInstances, extensions: viewExtensions, extcreate: viewExtCreate, detail: viewDetail, browse: viewBrowse, accounts: viewAccounts, skins: viewSkins, packs: viewPacks, settings: viewSettings };
   $('#view').replaceChildren(views[state.tab]());
   if (state.tab === 'browse') loadInstalled();
   if (state.tab === 'settings' && state.settingsTab === 'storage') loadStorage();
@@ -263,7 +271,7 @@ async function instanceModal(inst) {
   } });
   snap.checked = state.showSnapshots;
   const loader = h('select', { value: d.loader },
-    h('option', { value: 'vanilla' }, t('lVanilla')), h('option', { value: 'fabric' }, t('lFabric')), h('option', { value: 'quilt' }, t('lQuilt')));
+    h('option', { value: 'vanilla' }, t('lVanilla')), h('option', { value: 'fabric' }, t('lFabric')), h('option', { value: 'quilt' }, t('lQuilt')), h('option', { value: 'forge' }, 'Forge'), h('option', { value: 'neoforge' }, 'NeoForge'));
   const ramLabel = h('b', null, d.ram);
   const ram = h('input', { type: 'range', min: 1, max: 16, step: 1, value: d.ram, oninput: (e) => (ramLabel.textContent = e.target.value) });
   const jvm = h('input', { value: d.jvmArgs || '', placeholder: '-XX:+UseG1GC' });
@@ -287,6 +295,7 @@ async function instanceModal(inst) {
     h('div', { class: 'actions' },
       h('button', { class: 'primary', onclick: async () => {
         try {
+          if (loader.value === 'forge' || loader.value === 'neoforge') await api.checkLoader({ loader: loader.value, version: verSel.value });
           state.instances = await api.saveInstance({
             id: inst ? inst.id : undefined, name: nameIn.value.trim() || 'Minecraft',
             version: verSel.value, loader: loader.value, ram: Number(ram.value), jvmArgs: jvm.value, icon: d.icon
@@ -747,7 +756,7 @@ async function loadStorage() {
 /* ---------- Arranque ---------- */
 async function boot() {
   const data = await api.init();
-  Object.assign(state, { settings: data.settings, instances: data.instances, accounts: data.accounts, appVersion: data.appVersion });
+  Object.assign(state, { settings: data.settings, instances: data.instances, accounts: data.accounts, appVersion: data.appVersion, tab: 'home' });
   document.documentElement.lang = state.settings.lang;
   await loadExtensions();
 

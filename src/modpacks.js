@@ -34,8 +34,7 @@ async function installPack(projectId, progress) {
     const index = JSON.parse(fs.readFileSync(path.join(unz, 'modrinth.index.json'), 'utf8'));
     const deps = index.dependencies || {};
     const loader = deps['fabric-loader'] ? 'fabric' : deps['quilt-loader'] ? 'quilt'
-      : (deps.forge || deps.neoforge) ? null : 'vanilla';
-    if (loader === null) throw new Error('Este modpack necesita Forge o NeoForge, que todavía no están soportados.');
+      : deps.neoforge ? 'neoforge' : deps.forge ? 'forge' : 'vanilla';
 
     fs.mkdirSync(dir, { recursive: true });
     const base = path.resolve(dir) + path.sep;
