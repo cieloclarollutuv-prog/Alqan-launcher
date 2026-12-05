@@ -1,5 +1,5 @@
 ## Novedades
-- Estilo Minecraft (Ajustes > Apariencia): fuente pixelada, iconos pixelados, botones con relieve y 17 bloques para tus instancias
-- Buscador de versiones de Minecraft: te avisa de cada versión nueva y te deja crear una instancia o actualizar la actual
-- Botón para abrir Minecraft Bedrock en Windows (si ya lo tienes)
-- Los botones de instancia usan iconos del tema en vez de emojis
+- Extensiones de la comunidad: temas, fuentes, iconos, textos y CSS en archivos .alqanext (sin código, seguras)
+- Creador paso a paso con vista previa, instalación y exportación
+- Modo ahorro de RAM: cierra la ventana del launcher mientras juegas, limita la memoria del motor y muestra cuánta usa
+- Guía para la comunidad en docs/EXTENSIONS.md y extensión de ejemplo

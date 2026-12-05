@@ -2,6 +2,9 @@
 
 [![Última versión](https://img.shields.io/github/v/release/cieloclarollutuv-prog/Alqan-launcher?label=descargar)](https://github.com/cieloclarollutuv-prog/Alqan-launcher/releases/latest)
 
+## Novedades 2.15
+- Extensiones de la comunidad (.alqanext), creador paso a paso y modo ahorro de RAM. Guía: docs/EXTENSIONS.md
+
 ## Novedades 2.14
 - Estilo Minecraft, buscador de versiones de Minecraft y botón de Bedrock
 

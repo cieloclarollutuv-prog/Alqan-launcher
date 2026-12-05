@@ -61,6 +61,7 @@ function avatarEl(acc, size) {
 
 /* ---------- Iconos (SVG de trazo, se adaptan al tema) ---------- */
 const ICONS = {
+  puzzle: '<path d="M9 4h6v3.5a2 2 0 1 1 0 4V15h-3.5a2 2 0 1 0-4 0H4V9h3.5a2 2 0 1 0 0-4z" transform="translate(2 2) scale(.84)"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
   compass: '<circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>', skin: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/>',
   brush: '<path d="M4 20c3 0 5-1 5-3.5L18 6a1.8 1.8 0 00-2.5-2.5L7 13c-1.5 1-1.5 2-1.5 3.5C5.500 18.500 4 19 4 20z"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.300 16.300l2.100 2.100M5.600 18.400l2.100-2.100M16.300 7.700l2.100-2.100"/>',
@@ -89,7 +90,7 @@ const PRESETS = {
 };
 
 function applyTheme() {
-  const th = state.settings.theme;
+  const th = withExt(state.settings.theme);
   const r = document.documentElement.style;
   r.setProperty('--bg', th.colors.bg);
   r.setProperty('--panel', th.colors.panel);
@@ -109,13 +110,14 @@ function applyTheme() {
   $('#bgdim').style.opacity = th.bgImage ? th.dim : 0;
   document.body.classList.toggle('has-bg', !!th.bgImage);
   document.body.classList.toggle('mc', !!th.mcStyle);
+  if (EXT.applied && EXT.applied.uiFont) r.setProperty('--font', `"${EXT.applied.uiFont}",system-ui,sans-serif`);
   if (th.mcStyle) r.setProperty('--font', '"Alqan Pixel",monospace');
 }
 
 /* ---------- Estructura ---------- */
 function renderTop() {
   const acc = selectedAccount();
-  const btn = (tab, label, icn) => h('button', { class: 'tbtn' + (state.tab === tab || (tab === 'browse' && state.tab === 'detail') ? ' active' : ''), onclick: () => go(tab) }, ico(icn), label);
+  const btn = (tab, label, icn) => h('button', { class: 'tbtn' + (state.tab === tab || (tab === 'browse' && state.tab === 'detail') || (tab === 'extensions' && state.tab === 'extcreate') ? ' active' : ''), onclick: () => go(tab) }, ico(icn), label);
   $('#topbar').replaceChildren(
     h('div', { class: 'brand' }, h('img', { class: 'logo', src: 'logo.png', alt: '' }), 'Alqan'),
     h('button', { class: 'tbtn', onclick: () => instanceModal(null) }, ico('plus'), t('addInstance')),
@@ -123,6 +125,7 @@ function renderTop() {
     btn('browse', t('explore'), 'compass'),
     btn('skins', 'Skins', 'skin'),
     btn('packs', state.settings.lang === 'en' ? 'Packs' : 'Paquetes', 'brush'),
+    btn('extensions', state.settings.lang === 'en' ? 'Extensions' : 'Extensiones', 'puzzle'),
     h('div', { class: 'spacer' }),
     btn('settings', t('settings'), 'gear'),
     h('button', { class: 'tbtn chip' + (state.tab === 'accounts' ? ' active' : ''), onclick: () => go('accounts') },
@@ -135,7 +138,7 @@ function go(tab) { state.tab = tab; render(); }
 function render() {
   applyTheme();
   renderTop();
-  const views = { instances: viewInstances, detail: viewDetail, browse: viewBrowse, accounts: viewAccounts, skins: viewSkins, packs: viewPacks, settings: viewSettings };
+  const views = { instances: viewInstances, extensions: viewExtensions, extcreate: viewExtCreate, detail: viewDetail, browse: viewBrowse, accounts: viewAccounts, skins: viewSkins, packs: viewPacks, settings: viewSettings };
   $('#view').replaceChildren(views[state.tab]());
   if (state.tab === 'browse') loadInstalled();
   if (state.tab === 'settings' && state.settingsTab === 'storage') loadStorage();
@@ -671,7 +674,7 @@ function settingsGeneral() {
       } }, t('save')),
       h('button', { onclick: () => api.openDataDir() }, t('openDir')),
       h('button', { onclick: () => startWizard() }, L2('Asistente de bienvenida', 'Welcome wizard'))),
-    msg, updateCard(), mcUpdateCard(), bedrockCard(),
+    msg, updateCard(), mcUpdateCard(), bedrockCard(), ramCard(),
     h('p', { class: 'sub', style: 'margin-top:14px' }, `Alqan Launcher v${state.appVersion} · MIT`),
     h('div', { style: 'display:flex;align-items:center;gap:6px' }, h('button', { class: 'sm', onclick: () => api.openExternal('https://github.com/cieloclarollutuv-prog/Alqan-launcher') }, 'GitHub'), secretBtn()));
 }
@@ -746,6 +749,7 @@ async function boot() {
   const data = await api.init();
   Object.assign(state, { settings: data.settings, instances: data.instances, accounts: data.accounts, appVersion: data.appVersion });
   document.documentElement.lang = state.settings.lang;
+  await loadExtensions();
 
   // Primer uso: cuenta e instancia por defecto para poder jugar enseguida
   const firstRun = !state.settings.setupDone && !state.accounts.length;

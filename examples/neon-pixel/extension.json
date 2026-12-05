@@ -1,0 +1,10 @@
+{
+  "id": "neon-pixel",
+  "name": "Neon Pixel",
+  "version": "1.0.0",
+  "author": "Alqan",
+  "description": "Tema neón oscuro con esquinas rectas y trazo grueso en los iconos.",
+  "theme": { "colors": { "bg": "#0a0a14", "panel": "#12122a", "text": "#e0f7ff", "accent": "#00e5ff" }, "radius": 2, "iconWeight": 2.4 },
+  "css": "style.css",
+  "strings": { "play": "Jugar" }
+}

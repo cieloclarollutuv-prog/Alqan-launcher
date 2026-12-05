@@ -25,6 +25,7 @@ const defaultSettings = () => ({
   javaPath: '',
   autoJava: true,
   minimizeOnLaunch: true,
+  lowRam: true,
   perfFlags: true,
   lang: 'es',
   selectedInstance: '',

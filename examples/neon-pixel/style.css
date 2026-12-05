@@ -1,0 +1,3 @@
+/* Los estilos pueden usar las variables del launcher: --bg --panel --text --accent --radius */
+.card, .side { box-shadow: 0 0 0 1px var(--accent) inset; }
+button.primary { text-transform: uppercase; letter-spacing: .05em; }

@@ -13,8 +13,15 @@ const game = require('./src/game');
 const packs = require('./src/packs');
 const vanilla = require('./src/vanilla');
 const updater = require('./src/updater');
+const extensions = require('./src/extensions');
+
+// Menos memoria: el motor JS del launcher se limita y, en modo ahorro, se apaga la aceleración gráfica
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=96');
+try { if (store.getSettings().lowRam !== false) app.disableHardwareAcceleration(); } catch { /* ajustes aún no creados */ }
 
 let win = null;
+let playing = false;
+let closedForGame = false;
 
 function createWindow() {
   win = new BrowserWindow({
@@ -58,7 +65,7 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  if (!playing && process.platform !== 'darwin') app.quit();
 });
 
 const emit = (channel, data) => {
@@ -316,11 +323,15 @@ ipcMain.handle('game:launch', async (_e, opts) => {
   const settings = store.getSettings();
   let minimized = false;
   return game.launch(opts, (channel, data) => {
-    if (channel === 'game:status' && data === 'running' && settings.minimizeOnLaunch && win) {
-      win.minimize();
-      minimized = true;
+    if (channel === 'game:status' && data === 'running' && win && !win.isDestroyed()) {
+      if (settings.lowRam !== false) { playing = true; closedForGame = true; win.destroy(); win = null; } // libera la RAM de la ventana mientras juegas
+      else if (settings.minimizeOnLaunch) { win.minimize(); minimized = true; }
     }
-    if (channel === 'game:closed' && minimized && win && !win.isDestroyed()) win.restore();
+    if (channel === 'game:closed') {
+      playing = false;
+      if (closedForGame) { closedForGame = false; createWindow(); }
+      else if (minimized && win && !win.isDestroyed()) win.restore();
+    }
     emit(channel, data);
   });
 });
@@ -363,3 +374,33 @@ ipcMain.handle('update:install', async (_e, asset) => {
   shell.showItemInFolder(file);
   return { launched: false, file };
 });
+
+/* ---------- Extensiones ---------- */
+ipcMain.handle('ext:list', () => extensions.list());
+ipcMain.handle('ext:bundle', () => extensions.bundle());
+ipcMain.handle('ext:toggle', (_e, { id, on }) => extensions.setEnabled(String(id), !!on));
+ipcMain.handle('ext:remove', (_e, id) => extensions.remove(String(id)));
+ipcMain.handle('ext:installBuilt', (_e, spec) => extensions.install(extensions.build(spec)));
+ipcMain.handle('ext:install', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Extensión de Alqan', extensions: ['alqanext', 'zip'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  return extensions.install(fs.readFileSync(r.filePaths[0]));
+});
+ipcMain.handle('ext:export', async (_e, spec) => {
+  const buf = extensions.build(spec);
+  const r = await dialog.showSaveDialog(win, { defaultPath: `${spec.id}.alqanext`, filters: [{ name: 'Extensión de Alqan', extensions: ['alqanext'] }] });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, buf);
+  return r.filePath;
+});
+ipcMain.handle('ext:pickFont', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Fuente', extensions: ['ttf', 'otf', 'woff', 'woff2'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const st = fs.statSync(r.filePaths[0]);
+  if (st.size > 3 * 1048576) throw new Error('La fuente pesa más de 3 MB');
+  return { name: path.basename(r.filePaths[0]), data: fs.readFileSync(r.filePaths[0]).toString('base64') };
+});
+ipcMain.handle('ext:openFolder', () => { fs.mkdirSync(extensions.root(), { recursive: true }); return shell.openPath(extensions.root()); });
+
+/* ---------- Memoria del launcher ---------- */
+ipcMain.handle('app:memory', () => Math.round(app.getAppMetrics().reduce((a, p) => a + (p.memory.workingSetSize || 0), 0) / 1024));
