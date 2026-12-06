@@ -97,6 +97,8 @@ function applyTheme() {
   r.setProperty('--panel', th.colors.panel);
   r.setProperty('--text', th.colors.text);
   r.setProperty('--accent', th.colors.accent);
+  if (th.colors.border) r.setProperty('--border', th.colors.border);
+  if (th.colors.danger) r.setProperty('--danger', th.colors.danger);
   r.setProperty('--radius', th.radius + 'px');
   if (th.iconWeight == null) th.iconWeight = 1.75;
   if (th.fontScale == null) th.fontScale = 100;
@@ -669,16 +671,20 @@ function settingsGeneral() {
   const auto = h('input', { type: 'checkbox' }); auto.checked = !!s.autoJava;
   const min = h('input', { type: 'checkbox' }); min.checked = !!s.minimizeOnLaunch;
   const perf = h('input', { type: 'checkbox' }); perf.checked = s.perfFlags !== false;
+  const tray = h('input', { type: 'checkbox' }); tray.checked = !!s.closeToTray;
+  const confirm = h('input', { type: 'checkbox' }); confirm.checked = s.confirmExit !== false;
   return h('div', { class: 'card' },
     h('label', null, t('language')), lang,
     h('label', null, t('javaPath')), java,
     h('label', { class: 'check' }, auto, t('autoJava')),
     h('label', { class: 'check' }, min, t('minimize')),
     h('label', { class: 'check' }, perf, t('perfFlags')),
+    h('label', { class: 'check' }, tray, L2('Cerrar a la bandeja del sistema en vez de salir', 'Close to the system tray instead of quitting')),
+    h('label', { class: 'check' }, confirm, L2('Avisarme antes de salir si estoy jugando', 'Warn me before quitting while I\'m playing')),
     h('label', null, t('dataDir')), dir,
     h('div', { class: 'actions' },
       h('button', { class: 'primary', onclick: async () => {
-        await persist({ javaPath: java.value.trim(), dataDir: dir.value.trim() || s.dataDir, autoJava: auto.checked, minimizeOnLaunch: min.checked, perfFlags: perf.checked });
+        await persist({ javaPath: java.value.trim(), dataDir: dir.value.trim() || s.dataDir, autoJava: auto.checked, minimizeOnLaunch: min.checked, perfFlags: perf.checked, closeToTray: tray.checked, confirmExit: confirm.checked });
         msg.textContent = t('saved');
       } }, t('save')),
       h('button', { onclick: () => api.openDataDir() }, t('openDir')),

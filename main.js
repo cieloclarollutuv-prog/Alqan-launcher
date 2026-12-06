@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -45,6 +45,30 @@ function createWindow() {
     if (/^https:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
+  win.on('close', (e) => {
+    let s = {}; try { s = store.getSettings(); } catch { /* sin ajustes */ }
+    if (s.closeToTray && !app.isQuitting) { e.preventDefault(); win.hide(); ensureTray(); return; }
+    if (playing && s.confirmExit !== false && !app.isQuitting) {
+      e.preventDefault();
+      const r = dialog.showMessageBoxSync(win, { type: 'warning', buttons: ['Salir', 'Cancelar'], defaultId: 1, cancelId: 1, title: 'Alqan Launcher', message: 'Minecraft sigue abierto. ¿Salir igualmente?' });
+      if (r === 0) { app.isQuitting = true; win.close(); }
+    }
+  });
+}
+
+let tray = null;
+function ensureTray() {
+  if (tray) return;
+  try {
+    tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')));
+    tray.setToolTip('Alqan Launcher');
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: 'Abrir Alqan', click: () => { if (win) { win.show(); win.focus(); } else createWindow(); } },
+      { type: 'separator' },
+      { label: 'Salir', click: () => { app.isQuitting = true; app.quit(); } }
+    ]));
+    tray.on('click', () => { if (win) { win.show(); win.focus(); } else createWindow(); });
+  } catch { /* bandeja no disponible en esta plataforma */ }
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -67,6 +91,7 @@ if (!app.requestSingleInstanceLock()) {
 app.on('window-all-closed', () => {
   if (!playing && process.platform !== 'darwin') app.quit();
 });
+app.on('before-quit', () => { app.isQuitting = true; });
 
 const emit = (channel, data) => {
   if (win && !win.isDestroyed()) win.webContents.send(channel, data);
@@ -388,28 +413,39 @@ ipcMain.handle('ext:list', () => extensions.list());
 ipcMain.handle('ext:bundle', () => extensions.bundle());
 ipcMain.handle('ext:toggle', (_e, { id, on }) => extensions.setEnabled(String(id), !!on));
 ipcMain.handle('ext:remove', (_e, id) => extensions.remove(String(id)));
-const CAT = 'https://alqan.base44.app/api/apps/6aebc851b83c0faf36186097/entities/Extension';
-const catReq = async (url, opt = {}) => {
-  const r = await fetch(url, { ...opt, headers: { 'X-App-Id': '6aebc851b83c0faf36186097', 'Content-Type': 'application/json' } });
-  if (!r.ok) throw new Error('El catálogo no respondió (' + r.status + ')');
-  return r.json();
+const FN = 'https://alqan.base44.app/api/apps/6aebc851b83c0faf36186097/functions/';
+const fnCall = async (name, opt = {}) => {
+  const r = await fetch(FN + name, { ...opt, headers: { 'Content-Type': 'application/json' } });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok || data.error) throw new Error(data.error || ('El servidor de Alqan no respondió (' + r.status + ')'));
+  return data;
 };
-ipcMain.handle('catalog:list', async () => (await catReq(CAT + '?limit=100&sort=-created_date')).filter((x) => !x.hidden).map((x) => ({ id: x.id, name: String(x.name), author: String(x.author), description: String(x.description || ''), version: String(x.version || ''), downloads: x.downloads || 0 })));
+ipcMain.handle('catalog:list', () => fnCall('catalogList'));
 ipcMain.handle('catalog:install', async (_e, id) => {
-  const x = await catReq(CAT + '/' + encodeURIComponent(String(id)));
+  const x = await fnCall('catalogInstall', { method: 'POST', body: JSON.stringify({ id }) });
   const m = /^data:[^,]*;base64,(.+)$/.exec(x.file_url || '');
   if (!m) throw new Error('Archivo de extensión no válido');
-  const sid = await extensions.install(Buffer.from(m[1], 'base64'));
-  catReq(CAT + '/' + encodeURIComponent(String(id)), { method: 'PUT', body: JSON.stringify({ downloads: (x.downloads || 0) + 1 }) }).catch(() => {});
-  return sid;
+  return extensions.install(Buffer.from(m[1], 'base64'));
+});
+ipcMain.handle('catalog:submitSpec', async (_e, { spec, meta }) => {
+  const buf = extensions.build(spec);
+  if (buf.length > 3 * 1024 * 1024) throw new Error('La extensión pesa más de 3 MB');
+  await fnCall('catalogSubmit', { method: 'POST', body: JSON.stringify({
+    name: String(spec.name || 'Extensión').slice(0, 60), author: String((meta && meta.author) || 'Anónimo').slice(0, 40),
+    description: String(spec.description || '').slice(0, 300), version: String(spec.version || '1.0.0'),
+    kinds: [spec.theme ? 'theme' : null, spec.cssText ? 'css' : null, Object.keys(spec.icons||{}).length ? 'icons' : null, Object.keys(spec.strings||{}).length ? 'strings' : null, spec.font ? 'font' : null].filter(Boolean),
+    file_url: 'data:application/zip;base64,' + buf.toString('base64') }) });
+  return true;
 });
 ipcMain.handle('catalog:publish', async (_e, meta) => {
   const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Extensión de Alqan', extensions: ['alqanext', 'zip'] }] });
   if (r.canceled || !r.filePaths[0]) return null;
   const buf = fs.readFileSync(r.filePaths[0]);
   if (buf.length > 3 * 1024 * 1024) throw new Error('La extensión pesa más de 3 MB');
-  const m = {};
-  await catReq(CAT, { method: 'POST', body: JSON.stringify({ name: String(meta.name || m.name || 'Extensión').slice(0, 60), author: String(meta.author || m.author || 'Anónimo').slice(0, 40), description: String(meta.description || m.description || '').slice(0, 300), version: String(m.version || '1.0.0'), file_url: 'data:application/zip;base64,' + buf.toString('base64') }) });
+  await fnCall('catalogSubmit', { method: 'POST', body: JSON.stringify({
+    name: String(meta.name || 'Extensión').slice(0, 60), author: String(meta.author || 'Anónimo').slice(0, 40),
+    description: String(meta.description || '').slice(0, 300), version: '1.0.0', kinds: meta.kinds || [],
+    file_url: 'data:application/zip;base64,' + buf.toString('base64') }) });
   return true;
 });
 ipcMain.handle('ext:installBuilt', (_e, spec) => extensions.install(extensions.build(spec)));

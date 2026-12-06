@@ -45,11 +45,12 @@ function viewExtensions() {
       h('button', { class: 'primary', onclick: () => { resetCreator(); go('extcreate'); } }, ico('plus'), L('Crear extensión', 'Create extension')),
       h('button', { onclick: run(async () => { const id = await api.extInstall(); if (id) await reloadExt(); }) }, ico('download'), L('Instalar desde archivo', 'Install from file')),
       h('button', { onclick: run(async () => { EXT.cat = await api.catalogList(); render(); }) }, ico('compass'), L('Catálogo de la comunidad', 'Community catalog')),
-      h('button', { onclick: run(async () => { const n = prompt(L('Nombre de tu extensión', 'Extension name')); if (!n) return; const a = prompt(L('Tu nombre de autor', 'Your author name')) || ''; if (await api.catalogPublish({ name: n, author: a })) alert(L('¡Publicada!', 'Published!')); }) }, ico('plus'), L('Publicar un archivo', 'Publish a file')),
+      h('button', { onclick: run(async () => { const n = prompt(L('Nombre de tu extensión', 'Extension name')); if (!n) return; const a = prompt(L('Tu nombre de autor', 'Your author name')) || ''; if (await api.catalogPublish({ name: n, author: a })) alert(L('Enviada a revisión. Se publicará en el catálogo cuando sea aprobada.', 'Sent for review. It will appear in the catalog once approved.')); }) }, ico('plus'), L('Publicar un archivo', 'Publish a file')),
       h('button', { onclick: () => api.extOpenFolder() }, ico('folder'), L('Abrir carpeta', 'Open folder'))));
   if (EXT.cat) root.append(h('h2', { class: 'home-h' }, L('Catálogo de la comunidad', 'Community catalog')),
     EXT.cat.length ? h('div', { class: 'list' }, EXT.cat.map((c) => h('div', { class: 'row-item' }, h('div', { class: 'grow' }, h('b', null, c.name), ' ', h('span', { class: 'meta' }, `v${c.version} · ${c.author} · ${c.downloads}↓`), h('div', { class: 'meta' }, c.description)),
       h('button', { class: 'primary', onclick: run(async () => { await api.catalogInstall(c.id); await reloadExt(); }) }, ico('download'), L('Instalar', 'Install'))))) : h('div', { class: 'empty' }, L('Aún no hay extensiones publicadas.', 'No published extensions yet.')));
+  if (EXT.cat) root.append(h('div', { class: 'sub', style: 'font-size:11px' }, L('Las extensiones publicadas pasan primero por revisión antes de verse aquí.', 'Published extensions go through review before they appear here.')));
   if (!EXT.list.length) root.append(h('div', { class: 'empty' }, L('Aún no hay extensiones. Crea una o instala un archivo .alqanext.', 'No extensions yet. Create one or install a .alqanext file.')));
   else root.append(h('div', { class: 'list' }, EXT.list.map((e) => h('div', { class: 'row-item' },
     h('div', { class: 'grow' }, h('b', null, e.name), ' ', h('span', { class: 'meta' }, `v${e.version}${e.author ? ' · ' + e.author : ''}`),
@@ -66,12 +67,13 @@ function viewExtensions() {
 let EC = null;
 function resetCreator() {
   const th = state.settings.theme;
-  EC = { name: '', author: '', description: '', useColors: false, colors: { ...th.colors }, radius: th.radius, font: null, css: '', icons: {}, strings: {}, tested: false };
+  EC = { name: '', author: localStorage.getItem('alqanAuthor') || '', description: '', useColors: false, colors: { ...th.colors, border: th.colors.border || '#33334a', danger: th.colors.danger || '#e5484d' }, radius: th.radius, font: null, css: '', icons: {}, strings: {}, tested: false };
 }
 const slug = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 function ecSpec() {
   const id = slug(EC.name);
   if (id.length < 3) throw new Error(L2('Pon un nombre de al menos 3 letras.', 'Enter a name with at least 3 letters.'));
+  if (EC.author.trim()) localStorage.setItem('alqanAuthor', EC.author.trim());
   return { id, name: EC.name.trim(), author: EC.author.trim(), description: EC.description.trim(), version: '1.0.0',
     theme: EC.useColors ? { colors: EC.colors, radius: EC.radius } : undefined, icons: EC.icons, strings: EC.strings, cssText: EC.css, font: EC.font };
 }
@@ -104,7 +106,7 @@ function viewExtCreate() {
     h('p', { class: 'sub' }, L('Rellena solo lo que quieras cambiar. Pulsa Probar para verlo al momento, y luego Instalar o Exportar para compartirla.', 'Fill in only what you want to change. Press Test to see it right away, then Install or Export to share it.')),
     h('div', { class: 'card' }, h('b', null, '1 · ' + L('Datos', 'Details')), field(L('Nombre', 'Name'), 'name', 'Neon'), field(L('Autor', 'Author'), 'author', ''), field(L('Descripción', 'Description'), 'description', '')),
     h('div', { class: 'card' }, h('b', null, '2 · ' + L('Colores', 'Colors')),
-      h('div', { class: 'chips', style: 'gap:14px' }, colorIn('bg', L('Fondo', 'Background')), colorIn('panel', L('Paneles', 'Panels')), colorIn('text', L('Texto', 'Text')), colorIn('accent', L('Acento', 'Accent'))),
+      h('div', { class: 'chips', style: 'gap:14px' }, colorIn('bg', L('Fondo', 'Background')), colorIn('panel', L('Paneles', 'Panels')), colorIn('text', L('Texto', 'Text')), colorIn('accent', L('Acento', 'Accent')), colorIn('border', L('Bordes', 'Borders')), colorIn('danger', L('Peligro', 'Danger'))),
       h('label', null, `${L('Redondeo', 'Roundness')}: ${EC.radius}px`), h('input', { type: 'range', min: 0, max: 24, value: EC.radius, oninput: (e) => { EC.radius = Number(e.target.value); EC.useColors = true; } })),
     h('div', { class: 'card' }, h('b', null, '3 · ' + L('Fuente de texto', 'Text font')),
       h('div', { class: 'actions' }, h('button', { onclick: guard(async () => { const f = await api.extPickFont(); if (f) { EC.font = f; render(); } }) }, ico('upload'), L('Elegir archivo (.ttf .otf .woff2)', 'Choose file (.ttf .otf .woff2)')),
@@ -112,16 +114,19 @@ function viewExtCreate() {
     h('div', { class: 'card' }, h('b', null, '4 · ' + L('Iconos', 'Icons')),
       h('div', { class: 'sub' }, L('Pega el valor d de un <path> de un SVG de 24×24 (solo trazos).', 'Paste the d value of a <path> from a 24×24 SVG (strokes only).')),
       h('div', { class: 'actions' }, iconSel, iconD, h('button', { onclick: guard(async () => { const d = iconD.value.trim(); if (!/^[MmLlHhVvCcSsQqTtAaZz0-9 .,\-eE]{1,2000}$/.test(d)) throw new Error(L('Ruta no válida: usa solo el valor d del path.', 'Invalid path: use only the path d value.')); EC.icons[iconSel.value] = [d]; render(); }) }, L('Añadir', 'Add'))),
+      h('details', null, h('summary', { class: 'sub' }, L('Opción avanzada: pegar varios a la vez (JSON)', 'Advanced: paste several at once (JSON)')),
+        h('textarea', { rows: 3, placeholder: '{"plus":"M12 5v14M5 12h14","grid":"..."}', onchange: guard((e) => { const o = JSON.parse(e.target.value || '{}'); for (const [k, d] of Object.entries(o)) { if (!/^[MmLlHhVvCcSsQqTtAaZz0-9 .,\-eE]{1,2000}$/.test(String(d))) throw new Error('JSON inválido en ' + k); EC.icons[k] = [String(d)]; } render(); }) })),
       h('div', { class: 'chips' }, Object.keys(EC.icons).map((k) => h('span', { class: 'badge', style: 'margin:0;cursor:pointer', title: L('Quitar', 'Remove'), onclick: () => { delete EC.icons[k]; render(); } }, k + ' ×')))),
     h('div', { class: 'card' }, h('b', null, '5 · ' + L('Textos', 'Texts')),
       h('div', { class: 'actions' }, strSel, strIn, h('button', { onclick: () => { if (strIn.value.trim()) { EC.strings[strSel.value] = strIn.value.trim().slice(0, 200); render(); } } }, L('Añadir', 'Add'))),
       h('div', { class: 'chips' }, Object.entries(EC.strings).map(([k, v]) => h('span', { class: 'badge', style: 'margin:0;cursor:pointer', onclick: () => { delete EC.strings[k]; render(); } }, `${k}: ${v} ×`)))),
-    h('div', { class: 'card' }, h('b', null, '6 · CSS (' + L('opcional', 'optional') + ')'), field('', 'css', '.card { border: 1px solid var(--accent); }', true)),
+    h('div', { class: 'card' }, h('b', null, '6 · CSS (' + L('opcional', 'optional') + ')'), h('div', { class: 'sub' }, L('CSS libre: cualquier selector y propiedad de estilo. No puede cargar imágenes externas ni @import.', 'Free-form CSS: any selector and style property. It cannot load external images or @import.')), field('', 'css', '.card { border: 1px solid var(--accent); }', true)),
     err,
     h('div', { class: 'actions' },
       h('button', { onclick: guard(async () => ecPreview()) }, ico('brush'), L('Probar', 'Test')),
       h('button', { class: 'primary', onclick: guard(async () => { await api.extInstallBuilt(ecSpec()); EC = null; await reloadExt(); go('extensions'); }) }, ico('check'), L('Instalar', 'Install')),
-      h('button', { onclick: guard(async () => { const p = await api.extExport(ecSpec()); if (p) err.textContent = L('Guardada en ', 'Saved to ') + p; }) }, ico('download'), L('Exportar .alqanext', 'Export .alqanext'))));
+      h('button', { onclick: guard(async () => { const p = await api.extExport(ecSpec()); if (p) err.textContent = L('Guardada en ', 'Saved to ') + p; }) }, ico('download'), L('Exportar .alqanext', 'Export .alqanext')),
+      h('button', { onclick: guard(async () => { if (!EC.author.trim()) throw new Error(L('Pon tu nombre de autor.', 'Enter your author name.')); const s = ecSpec(); await api.catalogSubmitSpec({ spec: s, meta: { author: s.author } }); err.textContent = L('Enviada a revisión. Aparecerá en el catálogo cuando sea aprobada.', 'Sent for review. It will appear in the catalog once approved.'); }) }, ico('upload'), L('Enviar al catálogo', 'Submit to catalog'))));
   return root;
 }
 
