@@ -2,8 +2,17 @@
 
 [![Última versión](https://img.shields.io/github/v/release/cieloclarollutuv-prog/Alqan-launcher?label=descargar)](https://github.com/cieloclarollutuv-prog/Alqan-launcher/releases/latest)
 
+## Novedades 2.18
+- Catálogo de extensiones de la comunidad arreglado, con revisión antes de publicar
+- Creador de extensiones con más colores, pegado masivo de iconos y envío directo al catálogo
+- Cerrar a la bandeja del sistema y aviso antes de salir si Minecraft sigue abierto
+
+## Novedades 2.16
+- Rediseño con barra lateral, pantalla de Inicio y botón Jugar siempre visible
+- Soporte para instancias con Forge y NeoForge (además de Vanilla, Fabric y Quilt)
+
 ## Novedades 2.15
-- Extensiones de la comunidad (.alqanext), creador paso a paso y modo ahorro de RAM. Guía: docs/EXTENSIONS.md
+- Extensiones de la comunidad (.alqanext) con catálogo propio, creador paso a paso y modo ahorro de RAM. Guía: docs/EXTENSIONS.md
 
 ## Novedades 2.14
 - Estilo Minecraft, buscador de versiones de Minecraft y botón de Bedrock
@@ -82,7 +91,7 @@ Microsoft exige que cada aplicación que inicia sesión con cuentas de Minecraft
 ## Notas
 
 - **TLauncher** no ofrece inicio de sesión para otros launchers, por eso no se puede vincular. Usa una cuenta offline o Ely.by.
-- Forge, NeoForge y CurseForge no están soportados todavía (los modpacks de Forge/NeoForge se rechazan con un aviso).
+- Forge y NeoForge se instalan automáticamente (vanilla, Fabric, Quilt, Forge y NeoForge). Probado solo con simulaciones, no con instalaciones reales. CurseForge todavía no está soportado.
 - Los ejecutables no están firmados: Windows SmartScreen o macOS pueden mostrar un aviso la primera vez.
 - No afiliado a Mojang ni a Microsoft. Minecraft es marca de Mojang AB.
 

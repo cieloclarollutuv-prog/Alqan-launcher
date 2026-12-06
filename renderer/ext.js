@@ -59,7 +59,7 @@ function viewExtensions() {
     h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: e.enabled, onchange: (ev) => { const on = ev.target.checked; run(async () => { await api.extToggle({ id: e.id, on }); await reloadExt(); })(); } }), L('Activa', 'On')),
     h('button', { class: 'danger sm', onclick: run(async () => { if (!confirm(L(`¿Quitar "${e.name}"?`, `Remove "${e.name}"?`))) return; await api.extRemove(e.id); await reloadExt(); }) }, ico('trash'))))));
   root.append(h('div', { class: 'card', style: 'margin-top:14px' }, h('b', null, L('Comunidad', 'Community')),
-    h('div', { class: 'sub' }, L('El catálogo para publicar y descargar extensiones desde el launcher llega en la próxima fase. Mientras tanto puedes compartir tus archivos .alqanext.', 'The catalog to publish and download extensions from the launcher arrives in the next phase. Meanwhile you can share your .alqanext files.'))));
+    h('div', { class: 'sub' }, L('Las extensiones son solo estilo y datos (temas, fuentes, iconos y textos): nunca ejecutan código. Publica la tuya con "Publicar un archivo" o desde el creador, y aparecerá en el catálogo cuando la aprueben.', 'Extensions are style and data only (themes, fonts, icons and texts): they never run code. Publish yours with "Publish a file" or from the creator, and it will appear in the catalog once approved.'))));
   return root;
 }
 

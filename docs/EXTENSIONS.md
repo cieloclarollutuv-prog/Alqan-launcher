@@ -36,4 +36,4 @@ Un zip con un `extension.json` y los archivos que use. Mira `examples/neon-pixel
 Solo se permiten archivos `.json .css .png .ttf .otf .woff .woff2`, hasta 40 archivos y 8 MB. Del CSS se eliminan `@import` y cualquier `url()` que no sea `data:`. Fuentes y datos se cargan localmente.
 
 ## Compartir
-Por ahora, comparte tu `.alqanext`. El catálogo dentro del launcher llegará en una fase posterior.
+Desde la pestaña Extensiones, botón "Publicar un archivo" (o "Enviar al catálogo" desde el creador), envías tu `.alqanext` al catálogo de la comunidad. Queda pendiente de revisión y aparece para todos cuando se aprueba. Mientras tanto también puedes compartir el archivo `.alqanext` directamente.
