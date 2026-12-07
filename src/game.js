@@ -11,14 +11,15 @@ const { ensureAssets, purgeBadIndexes, seedVersionJson, resetVersionFiles } = re
 
 let running = false;
 
-// Argumentos de G1GC afinados para Minecraft (menos tirones por el recolector de basura)
-const PERF_ARGS = [
-  '-XX:+UnlockExperimentalVMOptions', '-XX:+UseG1GC', '-XX:+ParallelRefProcEnabled', '-XX:MaxGCPauseMillis=200',
-  '-XX:+DisableExplicitGC', '-XX:G1NewSizePercent=30', '-XX:G1MaxNewSizePercent=40', '-XX:G1HeapRegionSize=8M',
-  '-XX:G1ReservePercent=20', '-XX:G1HeapWastePercent=5', '-XX:G1MixedGCCountTarget=4', '-XX:InitiatingHeapOccupancyPercent=15',
-  '-XX:G1MixedGCLiveThresholdPercent=90', '-XX:G1RSetUpdatingPauseTimePercent=5', '-XX:SurvivorRatio=32',
-  '-XX:+PerfDisableSharedMem', '-XX:MaxTenuringThreshold=1'
-];
+// Argumentos de G1GC afinados para Minecraft. Se adaptan a la RAM: los ajustes agresivos solo valen con montones grandes
+// y con paquetes de texturas pesados provocaban cierres (por eso ya no se usa DisableExplicitGC: libera memoria nativa de texturas).
+function perfArgsFor(ramGB) {
+  const base = ['-XX:+UnlockExperimentalVMOptions', '-XX:+UseG1GC', '-XX:+ParallelRefProcEnabled', '-XX:MaxGCPauseMillis=200', '-XX:+PerfDisableSharedMem'];
+  if (ramGB < 6) return [...base, '-XX:G1HeapRegionSize=4M'];
+  return [...base, '-XX:G1NewSizePercent=30', '-XX:G1MaxNewSizePercent=40', '-XX:G1HeapRegionSize=8M', '-XX:G1ReservePercent=20',
+    '-XX:G1HeapWastePercent=5', '-XX:G1MixedGCCountTarget=4', '-XX:InitiatingHeapOccupancyPercent=15', '-XX:G1MixedGCLiveThresholdPercent=90',
+    '-XX:G1RSetUpdatingPauseTimePercent=5', '-XX:SurvivorRatio=32', '-XX:MaxTenuringThreshold=1'];
+}
 const OTHER_GC = /UseZGC|UseShenandoahGC|UseParallelGC|UseSerialGC|UseConcMarkSweepGC/;
 
 // Traduce los errores típicos del juego a una pista en español
@@ -26,6 +27,8 @@ function diagnose(text) {
   const rules = [
     [/Failed to verify username|Invalid session|multiplayer\.disconnect\.unverified|Bad login|not authenticated/i, 'El servidor es premium (online-mode) y esta cuenta no lo es. Entra con una cuenta Microsoft, o juega en servidores no premium / con tu servidor de cuentas o Ely.by.'],
     [/UnsupportedClassVersionError|class file version/i, 'Java es demasiado antiguo para esta versión. Borra Java en Ajustes > Almacenamiento y vuelve a jugar: se descargará el correcto.'],
+    [/Direct buffer memory|GL_OUT_OF_MEMORY|out of memory.*texture|Unable to stitch|Failed to stitch|Max(imum)? texture size|Texture atlas|Exception loading|Failed to load texture|Couldn't load texture/i, 'Un paquete de texturas es demasiado pesado o está dañado para tu equipo. Desactívalo, usa una versión de menos resolución (16x o 32x), o baja los niveles de mipmap en Ajustes de vídeo.'],
+    [/EXCEPTION_ACCESS_VIOLATION|SIGSEGV|A fatal error has been detected|hs_err_pid|nvoglv|atio6axx|ig9icd|ig4icd/i, 'Se cayó el controlador de gráficos (fallo nativo). Actualiza los drivers de tu GPU; si pasa con un paquete de texturas, es demasiado pesado: usa uno de menos resolución.'],
     [/OutOfMemoryError|Could not reserve enough space|insufficient memory|Cannot allocate memory/i, 'Falta memoria: baja la RAM de la instancia (por ejemplo a 3-4 GB) y cierra otros programas.'],
     [/Unrecognized VM option|Could not create the Java Virtual Machine|Error occurred during initialization of VM/i, 'Java rechazó un argumento. Desactiva "Optimización de Java" en Ajustes y vacía los argumentos JVM de la instancia.'],
     [/UnknownHostException|SSLHandshake|PKIX|Connection timed out/i, 'Problema de red o certificados: revisa tu internet, antivirus o VPN.'],
@@ -34,6 +37,21 @@ function diagnose(text) {
   ];
   const hit = rules.find(([re]) => re.test(text));
   return hit ? hit[1] : '';
+}
+
+// Texto del último informe de fallo (crash-reports / hs_err) creado durante esta partida
+function crashText(gameDir, since) {
+  let text = '';
+  const grab = (dir, re) => {
+    try {
+      const f = fs.readdirSync(dir).filter((n) => re.test(n)).map((n) => ({ n, t: fs.statSync(path.join(dir, n)).mtimeMs })).filter((x) => x.t >= since - 2000).sort((a, b) => b.t - a.t)[0];
+      if (f) text += '\n' + fs.readFileSync(path.join(dir, f.n), 'utf8').slice(0, 60000);
+    } catch { /* sin informe */ }
+  };
+  grab(path.join(gameDir, 'crash-reports'), /\.txt$/);
+  grab(gameDir, /^hs_err_pid.*\.log$/);
+  try { text += '\n' + fs.readFileSync(path.join(gameDir, 'logs', 'latest.log'), 'utf8').slice(-30000); } catch { /* sin log */ }
+  return text;
 }
 
 async function launch({ instanceId, accountId, noPerf }, emit) {
@@ -117,7 +135,7 @@ async function launch({ instanceId, accountId, noPerf }, emit) {
     if (ram < wanted) log(`Aviso: tu equipo tiene ${totalGB.toFixed(1)} GB de RAM; se usarán ${ram} GB en vez de ${wanted} GB.`);
 
     const userArgs = (inst.jvmArgs || '').split(/\s+/).filter(Boolean);
-    const perfArgs = !noPerf && settings.perfFlags !== false && !userArgs.some((a) => OTHER_GC.test(a)) ? PERF_ARGS : [];
+    const perfArgs = !noPerf && settings.perfFlags !== false && !userArgs.some((a) => OTHER_GC.test(a)) ? perfArgsFor(ram) : [];
     if (perfArgs.length) log('Optimización de Java activada (G1GC afinado).');
 
     const { authorization, jvmArgs } = await auth.resolve(acc, root);
@@ -136,7 +154,13 @@ async function launch({ instanceId, accountId, noPerf }, emit) {
         return;
       }
       log(`El juego terminó con código ${code}`);
-      if (code !== 0) { const hint = diagnose(out); if (hint) log(`PISTA: ${hint}`); }
+      if (code !== 0) {
+        const extra = crashText(gameDir, t0);
+        const hint = diagnose(out + '\n' + extra);
+        if (hint) log(`PISTA: ${hint}`);
+        let on = []; try { on = require('./packs').enabled(gameDir); } catch { /* sin paquetes */ }
+        if (Date.now() - t0 > 4000) emit('game:crash', { code, hint, packs: on, instanceId });
+      }
       emit('game:closed', code);
     });
 

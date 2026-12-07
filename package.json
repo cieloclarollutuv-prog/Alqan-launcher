@@ -1,6 +1,6 @@
 {
   "name": "alqan-launcher",
-  "version": "2.18.1",
+  "version": "2.19.0",
   "description": "Alqan Launcher - launcher de Minecraft moderno, abierto y multiplataforma",
   "main": "main.js",
   "author": "Alqan Launcher contributors",

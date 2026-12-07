@@ -152,4 +152,48 @@ function exportZip(gameDir, name, dest) {
   fs.writeFileSync(dest, Buffer.concat([...parts, cd, end]));
 }
 
-module.exports = { list, create, importZip, files, putTexture, writeTexture, readTexture, removeFile, setMeta, setIcon, toggle, remove, exportZip, packDir };
+/* ---- revisión de seguridad: detecta lo que suele cerrar el juego ---- */
+function inspect(gameDir, name) {
+  const root = packDir(gameDir, name), warns = [];
+  let files = 0, bytes = 0, biggest = { w: 0, h: 0, f: '' }, broken = 0;
+  try { JSON.parse(fs.readFileSync(path.join(root, 'pack.mcmeta'), 'utf8')); } catch { warns.push('Falta pack.mcmeta o está dañado: Minecraft puede rechazar el paquete.'); }
+  const walk = (d, depth) => {
+    if (depth > 12 || files > 30000) return;
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) { walk(f, depth + 1); continue; }
+      files++;
+      let st; try { st = fs.statSync(f); } catch { continue; }
+      bytes += st.size;
+      if (!/\.png$/i.test(e.name)) continue;
+      if (st.size < 33) { broken++; continue; }
+      try {
+        const fd = fs.openSync(f, 'r'), b = Buffer.alloc(24); fs.readSync(fd, b, 0, 24, 0); fs.closeSync(fd);
+        if (b.readUInt32BE(0) !== 0x89504e47) { broken++; continue; }
+        const w = b.readUInt32BE(16), h = b.readUInt32BE(20);
+        if (w * h > biggest.w * biggest.h) biggest = { w, h, f: path.relative(root, f) };
+      } catch { broken++; }
+    }
+  };
+  try { walk(root, 0); } catch { /* carpeta ilegible */ }
+  if (broken) warns.push(`${broken} imagen(es) dañadas o vacías (pueden cerrar el juego).`);
+  if (Math.max(biggest.w, biggest.h) > 2048) warns.push(`Hay una textura de ${biggest.w}×${biggest.h} (${biggest.f}). Más de 2048 px suele cerrar Minecraft o dejar la pantalla negra.`);
+  if (bytes > 400 * 2 ** 20) warns.push(`El paquete pesa ${(bytes / 2 ** 20) | 0} MB: usa más RAM en la instancia o un paquete de menos resolución.`);
+  return warns;
+}
+
+function enabled(gameDir) { return readOpts(gameDir).list.filter((x) => !/^(vanilla|mod_resources)$/.test(x)); }
+
+// Desactiva todos los paquetes (se usa tras un cierre inesperado); guarda copia de options.txt
+function disableAll(gameDir) {
+  const o = readOpts(gameDir), was = enabled(gameDir);
+  if (!was.length) return [];
+  try { fs.copyFileSync(o.f, o.f + '.alqan-bak'); } catch { /* sin copia */ }
+  const keep = o.list.filter((x) => !was.includes(x));
+  const line = 'resourcePacks:' + JSON.stringify(keep);
+  if (o.i >= 0) o.lines[o.i] = line; else o.lines.push(line);
+  fs.writeFileSync(o.f, o.lines.join('\n') + '\n');
+  return was;
+}
+
+module.exports = { inspect, enabled, disableAll, list, create, importZip, files, putTexture, writeTexture, readTexture, removeFile, setMeta, setIcon, toggle, remove, exportZip, packDir };

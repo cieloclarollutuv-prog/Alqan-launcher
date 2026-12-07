@@ -246,6 +246,14 @@ api.onProgress((p) => setStatus(`${t('dl')} ${p.type}...`, true, p.total ? Math.
 api.onTask((p) => setStatus(p.text, true, p.pct));
 api.onLog(pushLog);
 api.onStatus((s) => { if (s === 'running') setStatus(t('stRunning'), false); });
+api.onCrash(async (c) => {
+  try {
+    const list = (c.packs || []).join(', ');
+    const msg = L2('Minecraft se cerró de golpe.', 'Minecraft closed unexpectedly.') + (c.hint ? '\n\n' + c.hint : '') +
+      (list ? '\n\n' + L2('Paquetes activos: ', 'Active packs: ') + list + '\n\n' + L2('¿Desactivarlos para que no vuelva a pasar?', 'Turn them off so it doesn\'t happen again?') : '');
+    if (list ? confirm(msg) : (alert(msg), false)) { await api.pack_disableAll(c.instanceId); alert(L2('Paquetes desactivados. Puedes volver a jugar y activarlos uno por uno.', 'Packs turned off. You can play again and turn them on one by one.')); }
+  } catch { /* sin aviso */ }
+});
 api.onClosed(() => { state.playing = false; setStatus(t('stClosed'), false); if (state.tab === 'instances') render(); });
 
 /* ---------- Modal de instancia ---------- */
@@ -618,7 +626,7 @@ function viewPacks() {
     drawGrid();
     editor.append(h('div', { class: 'card' },
       h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' }, h('h2', { style: 'margin:0' }, p.name),
-        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: p.enabled, onchange: guard(async (e) => { await api.pack_toggle({ id, name: p.name, on: e.target.checked }); await reload(true); }) }), ' ' + L('Usar en esta instancia', 'Use in this instance'))),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: p.enabled, onchange: guard(async (e) => { const w = await api.pack_toggle({ id, name: p.name, on: e.target.checked }); await reload(true); if (w && w.length) alert(L2('⚠ Este paquete puede cerrar Minecraft:\n\n', '⚠ This pack may crash Minecraft:\n\n') + w.join('\n')); }) }), ' ' + L('Usar en esta instancia', 'Use in this instance'))),
       h('label', null, L('Descripción', 'Description')),
       h('div', { style: 'display:flex;gap:8px' }, desc, h('button', { onclick: guard(async () => { await api.pack_setMeta({ id, name: p.name, desc: desc.value }); msg.style.color = 'var(--accent)'; msg.textContent = L('Guardado', 'Saved'); }) }, ico('check'), L('Guardar', 'Save'))),
       h('div', { class: 'actions' },

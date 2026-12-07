@@ -22,6 +22,7 @@ try { if (store.getSettings().lowRam !== false) app.disableHardwareAcceleration(
 let win = null;
 let playing = false;
 let closedForGame = false;
+let pendingCrash = null;
 
 function createWindow() {
   win = new BrowserWindow({
@@ -307,7 +308,8 @@ ipcMain.handle('packs:vanillaRead', (_e, { id, entry }) => 'data:image/png;base6
 ipcMain.handle('packs:removeFile', (_e, { id, name, rel }) => { packs.removeFile(pk(id).dir, name, rel); return true; });
 ipcMain.handle('packs:setMeta', (_e, { id, name, desc }) => { const { inst, dir } = pk(id); packs.setMeta(dir, inst.version, name, desc); return true; });
 ipcMain.handle('packs:setIcon', async (_e, { id, name }) => { const f = await pickPng(); if (!f) return false; packs.setIcon(pk(id).dir, name, f); return true; });
-ipcMain.handle('packs:toggle', (_e, { id, name, on }) => { const { inst, dir } = pk(id); packs.toggle(dir, inst.version, name, !!on); return true; });
+ipcMain.handle('packs:toggle', (_e, { id, name, on }) => { const { inst, dir } = pk(id); packs.toggle(dir, inst.version, name, !!on); return on ? packs.inspect(dir, name) : []; });
+ipcMain.handle('packs:disableAll', (_e, id) => { const { dir } = pk(id); return packs.disableAll(dir); });
 ipcMain.handle('packs:delete', (_e, { id, name }) => { const { inst, dir } = pk(id); packs.remove(dir, inst.version, name); return true; });
 ipcMain.handle('packs:export', async (_e, { id, name }) => {
   const { dir } = pk(id);
@@ -352,12 +354,18 @@ ipcMain.handle('game:launch', async (_e, opts) => {
       if (settings.lowRam !== false) { playing = true; closedForGame = true; win.destroy(); win = null; } // libera la RAM de la ventana mientras juegas
       else if (settings.minimizeOnLaunch) { win.minimize(); minimized = true; }
     }
+    if (channel === 'game:crash') { pendingCrash = data; return; } // se entrega cuando la ventana esté lista
     if (channel === 'game:closed') {
       playing = false;
       if (closedForGame) { closedForGame = false; createWindow(); }
       else if (minimized && win && !win.isDestroyed()) win.restore();
     }
     emit(channel, data);
+    if (channel === 'game:closed' && pendingCrash && win && !win.isDestroyed()) {
+      const c = pendingCrash; pendingCrash = null;
+      const send = () => { if (win && !win.isDestroyed()) win.webContents.send('game:crash', c); };
+      if (win.webContents.isLoading()) win.webContents.once('did-finish-load', () => setTimeout(send, 600)); else send();
+    }
   });
 });
 
