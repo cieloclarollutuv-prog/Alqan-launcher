@@ -297,12 +297,25 @@ ipcMain.handle('packs:putTexture', async (_e, { id, name, target }) => {
 });
 ipcMain.handle('packs:readTexture', (_e, { id, name, rel }) => packs.readTexture(pk(id).dir, name, rel));
 ipcMain.handle('packs:saveTexture', (_e, { id, name, target, png }) => { packs.writeTexture(pk(id).dir, name, target, Buffer.from(String(png), 'base64')); return true; });
+const jarOfVersion = (version) => {
+  const jar = path.join(store.sharedDir(), 'versions', String(version), `${version}.jar`);
+  return fs.existsSync(jar) ? jar : null;
+};
 const jarOf = (id) => {
   const { inst } = pk(id);
-  const jar = path.join(store.sharedDir(), 'versions', inst.version, `${inst.version}.jar`);
-  if (!fs.existsSync(jar)) throw new Error('Inicia el juego una vez con esta versión para poder ver sus texturas originales.');
+  const jar = jarOfVersion(inst.version);
+  if (!jar) throw new Error('Inicia el juego una vez con esta versión para poder ver sus texturas originales.');
   return jar;
 };
+// Icono real de instancia: busca la textura del bloque dentro del .jar oficial ya descargado por el propio launcher (no se incluye ninguna imagen de Mojang)
+ipcMain.handle('icons:texture', (_e, { version, candidates }) => {
+  const jar = jarOfVersion(version);
+  if (!jar) return null;
+  for (const p of candidates || []) {
+    try { return 'data:image/png;base64,' + vanilla.read(jar, 'assets/minecraft/textures/' + p).toString('base64'); } catch { /* probar la siguiente */ }
+  }
+  return null;
+});
 ipcMain.handle('packs:vanillaSearch', (_e, { id, q }) => vanilla.search(jarOf(id), q));
 ipcMain.handle('packs:vanillaRead', (_e, { id, entry }) => 'data:image/png;base64,' + vanilla.read(jarOf(id), String(entry)).toString('base64'));
 ipcMain.handle('packs:removeFile', (_e, { id, name, rel }) => { packs.removeFile(pk(id).dir, name, rel); return true; });

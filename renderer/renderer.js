@@ -40,14 +40,17 @@ const CUBES = {
   obsidian: ['#3a2858', '#241638', '#170d26'], netherrack: ['#8c4040', '#6f3030', '#552323'], cobblestone: ['#9a9a9a', '#7c7c7c', '#626262'],
   tnt: ['#dcd6c2', '#db4438', '#b8342a'], coal: ['#3a3a3a', '#262626', '#181818']
 };
-const cubeIcon = (name) => {
+const cubeIcon = (name, version) => {
+  const real = version && typeof realCube === 'function' ? realCube(version, name) : null;
+  if (real) return real;
   if (state.settings.theme && state.settings.theme.mcStyle && CUBES[name]) return `mcicons/${name}.png`;
   const [top, left, right] = CUBES[name] || CUBES.grass;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><polygon points="32,6 58,20 32,34 6,20" fill="${top}"/>` +
     `<polygon points="6,20 32,34 32,60 6,46" fill="${left}"/><polygon points="58,20 32,34 32,60 58,46" fill="${right}"/></svg>`;
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
 };
-const iconSrc = (i) => i.iconUrl || cubeIcon(i.icon && i.icon.startsWith('cube:') ? i.icon.slice(5) : 'grass');
+const iconSrc = (i) => i.iconUrl || cubeIcon(i.icon && i.icon.startsWith('cube:') ? i.icon.slice(5) : 'grass', i.version);
+if (typeof onRealIcon === 'function') onRealIcon(() => render());
 const avatar = (name) => `https://minotar.net/helm/${encodeURIComponent(name)}/48`;
 
 // Cabeza de la skin (con capa exterior). Las cuentas de servidor propio la leen de su servidor.
@@ -275,7 +278,7 @@ async function instanceModal(inst) {
     verSel.value = state.versions.some((v) => v.id === d.version) ? d.version : (state.versions[0] || {}).id;
   };
   fill();
-  verSel.addEventListener('change', () => (d.version = verSel.value));
+  verSel.addEventListener('change', () => { d.version = verSel.value; refreshIconRow(); });
   const snap = h('input', { type: 'checkbox', onchange: async (e) => {
     state.showSnapshots = e.target.checked; await loadVersions(); d.version = verSel.value; fill();
   } });
@@ -287,10 +290,12 @@ async function instanceModal(inst) {
   const jvm = h('input', { value: d.jvmArgs || '', placeholder: '-XX:+UseG1GC' });
   const iconRow = h('div', { class: 'actions', style: 'margin-top:4px;align-items:center' },
     Object.keys(CUBES).map((k) => h('img', {
-      class: 'ticon pick' + (d.icon === 'cube:' + k ? ' on' : ''), src: cubeIcon(k), title: k, alt: k,
+      class: 'ticon pick' + (d.icon === 'cube:' + k ? ' on' : ''), src: cubeIcon(k, d.version), title: k, alt: k, 'data-cube': k,
       onclick: (e) => { d.icon = 'cube:' + k; iconRow.querySelectorAll('.pick').forEach((x) => x.classList.remove('on')); e.target.classList.add('on'); }
     })),
     inst && h('button', { class: 'sm', onclick: async () => { state.instances = await api.pickInstanceIcon(inst.id); closeModal(); render(); } }, t('iconImage')));
+  const refreshIconRow = () => iconRow.querySelectorAll('.pick').forEach((img) => { img.src = cubeIcon(img.dataset.cube, d.version); });
+  if (typeof onRealIcon === 'function') onRealIcon(refreshIconRow);
   const err = h('div', { class: 'error' });
 
   openModal(

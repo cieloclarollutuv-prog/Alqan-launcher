@@ -30,7 +30,7 @@ contextBridge.exposeInMainWorld('alqan', {
   pack_removeFile: invoke('packs:removeFile'),
   pack_setMeta: invoke('packs:setMeta'),
   pack_setIcon: invoke('packs:setIcon'),
-  pack_toggle: invoke('packs:toggle'), pack_disableAll: invoke('packs:disableAll'), onCrash: listen('game:crash'),
+  blockTexture: invoke('icons:texture'), pack_toggle: invoke('packs:toggle'), pack_disableAll: invoke('packs:disableAll'), onCrash: listen('game:crash'),
   pack_delete: invoke('packs:delete'),
   pack_export: invoke('packs:export'),
   pack_openFolder: invoke('packs:openFolder'),
