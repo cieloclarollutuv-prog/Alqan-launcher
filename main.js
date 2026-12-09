@@ -442,6 +442,8 @@ const fnCall = async (name, opt = {}) => {
   return data;
 };
 ipcMain.handle('catalog:list', () => fnCall('catalogList'));
+ipcMain.handle('forum:list', () => fnCall('forumList'));
+ipcMain.handle('forum:post', (_e, p) => fnCall('forumPost', { method: 'POST', body: JSON.stringify({ author: String(p.author || ''), body: String(p.body || ''), topic: String(p.topic || '') }) }));
 ipcMain.handle('catalog:install', async (_e, id) => {
   const x = await fnCall('catalogInstall', { method: 'POST', body: JSON.stringify({ id }) });
   const m = /^data:[^,]*;base64,(.+)$/.exec(x.file_url || '');

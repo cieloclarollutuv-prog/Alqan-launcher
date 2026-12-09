@@ -138,6 +138,7 @@ function renderTop() {
     btn('packs', en ? 'Packs' : 'Paquetes', 'brush'),
     group(en ? 'Customize' : 'Personalizar'),
     btn('extensions', en ? 'Extensions' : 'Extensiones', 'puzzle'),
+    btn('forum', en ? 'Forum' : 'Foro', 'user'),
     h('div', { class: 'spacer' }),
     playDock(),
     btn('settings', t('settings'), 'gear'),
@@ -151,7 +152,7 @@ function go(tab) { state.tab = tab; render(); }
 function render() {
   applyTheme();
   renderTop();
-  const views = { home: viewHome, instances: viewInstances, extensions: viewExtensions, extcreate: viewExtCreate, detail: viewDetail, browse: viewBrowse, accounts: viewAccounts, skins: viewSkins, packs: viewPacks, settings: viewSettings };
+  const views = { forum: viewForum, home: viewHome, instances: viewInstances, extensions: viewExtensions, extcreate: viewExtCreate, detail: viewDetail, browse: viewBrowse, accounts: viewAccounts, skins: viewSkins, packs: viewPacks, settings: viewSettings };
   $('#view').replaceChildren(views[state.tab]());
   if (state.tab === 'browse') loadInstalled();
   if (state.tab === 'settings' && state.settingsTab === 'storage') loadStorage();
