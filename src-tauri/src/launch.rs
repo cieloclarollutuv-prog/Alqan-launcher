@@ -6,6 +6,7 @@ use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 
+pub fn is_running() -> bool { RUNNING.load(Ordering::SeqCst) }
 static RUNNING: AtomicBool = AtomicBool::new(false);
 const UA: &str = "AlqanLauncher/3.0 (open-source minecraft launcher)";
 const MANIFEST: &str = "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json";
@@ -124,7 +125,7 @@ pub async fn launch(app: AppHandle, root: PathBuf, game_dir: PathBuf, inst: Valu
 async fn prepare(app: &AppHandle, root: &Path, game_dir: &Path, inst: &Value, acc: &Value, settings: &Value) -> Result<Value, String> {
     let version = inst["version"].as_str().ok_or("Elige una instancia")?.to_string();
     let loader = inst["loader"].as_str().unwrap_or("vanilla");
-    if !matches!(loader, "vanilla" | "fabric" | "quilt") { return Err(format!("{loader} aún no está portado a Rust (por ahora Vanilla, Fabric y Quilt).")); }
+    if !matches!(loader, "vanilla" | "fabric" | "quilt" | "forge" | "neoforge") { return Err(format!("Loader desconocido: {loader}")); }
     let atype = acc["type"].as_str().unwrap_or("offline");
     if atype == "offline" {
         let name = acc["name"].as_str().unwrap_or("");
@@ -194,6 +195,24 @@ async fn prepare(app: &AppHandle, root: &Path, game_dir: &Path, inst: &Value, ac
     let java = if !custom.is_empty() { PathBuf::from(custom) } else { ensure_java(&c, root, major, app).await? };
     log(format!("Java: {}", java.display()));
 
+    // Forge / NeoForge: instalador oficial y fusión con la versión base
+    let mut vname = version.clone();
+    if loader == "forge" || loader == "neoforge" {
+        let custom_id = crate::loaders::ensure_installer(app, root, loader, &version, &java, vi["downloads"]["client"]["url"].as_str().unwrap_or("")).await?;
+        let cj: Value = serde_json::from_str(&fs::read_to_string(root.join("versions").join(&custom_id).join(format!("{custom_id}.json"))).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        loader_libs.extend(cj["libraries"].as_array().cloned().unwrap_or_default());
+        if cj["arguments"].is_object() && vi["arguments"].is_object() {
+            for k in ["jvm", "game"] {
+                if let Some(extra) = cj["arguments"][k].as_array() {
+                    let mut cur = vi["arguments"][k].as_array().cloned().unwrap_or_default(); cur.extend(extra.iter().cloned()); vi["arguments"][k] = Value::Array(cur);
+                }
+            }
+        }
+        if let Some(m) = cj["minecraftArguments"].as_str() { vi["minecraftArguments"] = json!(m); vi["arguments"] = Value::Null; }
+        if let Some(mc) = cj["mainClass"].as_str() { vi["mainClass"] = json!(mc); }
+        vname = custom_id;
+    }
+
     // Librerías
     let natives = vdir.join("natives");
     let _ = fs::remove_dir_all(&natives);
@@ -203,7 +222,13 @@ async fn prepare(app: &AppHandle, root: &Path, game_dir: &Path, inst: &Value, ac
     let mut nat_jobs: Vec<(String, PathBuf)> = Vec::new();
     let mut all_libs = loader_libs;
     all_libs.extend(vi["libraries"].as_array().cloned().unwrap_or_default());
+    let mut seen_keys: std::collections::HashSet<String> = std::collections::HashSet::new();
     for lib in all_libs {
+        if let Some(n) = lib["name"].as_str() {
+            let p: Vec<&str> = n.split(':').collect();
+            let key = if p.len() >= 4 { format!("{}:{}:{}", p[0], p[1], p[3]) } else if p.len() >= 2 { format!("{}:{}", p[0], p[1]) } else { n.to_string() };
+            if !seen_keys.insert(key) { continue; }
+        }
         if !rules_allow(lib.get("rules")) { continue; }
         if let Some(a) = lib["downloads"].get("artifact") {
             if let (Some(p), Some(u)) = (a["path"].as_str(), a["url"].as_str()) {
@@ -254,7 +279,7 @@ async fn prepare(app: &AppHandle, root: &Path, game_dir: &Path, inst: &Value, ac
     args.extend(user_args);
 
     let vars: Vec<(&str, String)> = vec![
-        ("auth_player_name", name.to_string()), ("version_name", version.clone()), ("game_directory", game_dir.to_string_lossy().to_string()),
+        ("auth_player_name", name.to_string()), ("version_name", vname.clone()), ("game_directory", game_dir.to_string_lossy().to_string()),
         ("assets_root", root.join("assets").to_string_lossy().to_string()), ("assets_index_name", aid.clone()),
         ("auth_uuid", a_uuid.clone()), ("auth_access_token", a_token.clone()), ("user_type", a_utype.clone()), ("version_type", vi["type"].as_str().unwrap_or("release").into()),
         ("natives_directory", natives.to_string_lossy().to_string()), ("launcher_name", "Alqan".into()), ("launcher_version", "3.0".into()),

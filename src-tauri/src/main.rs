@@ -5,7 +5,9 @@ mod auth;
 mod content;
 mod ext;
 mod launch;
+mod loaders;
 mod packs;
+mod updater;
 use serde_json::{json, Value};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_dialog::DialogExt;
@@ -421,12 +423,51 @@ async fn alqan(app: tauri::AppHandle, channel: String, arg: Option<Value>) -> Re
             let mut l = instances(); for i in l.iter_mut() { if i["id"] == id { i["icon"] = json!("file"); i["iconV"] = json!(now); } }
             save_instances(l)
         }
+        "loaders:check" => loaders::resolve_installer(arg["loader"].as_str().unwrap_or(""), arg["version"].as_str().unwrap_or("")).await.map(|r| json!(r.0)),
+        "app:openLog" => {
+            let f = data().join("logs").join("last-launch.log");
+            if !f.exists() { return Err("Aún no hay registro: inicia el juego primero.".into()); }
+            app.opener().open_path(f.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())?; Ok(json!(true))
+        }
+        "bedrock:open" => {
+            if !cfg!(windows) { return Err("Minecraft Bedrock para PC solo existe en Windows. En otros sistemas no se puede abrir desde aquí.".into()); }
+            app.opener().open_url("minecraft://", None::<&str>).map_err(|e| e.to_string())?; Ok(json!(true))
+        }
+        "update:check" => updater::check(env!("CARGO_PKG_VERSION")).await,
+        "update:install" => updater::install(&app, &arg).await,
         other => Err(format!("«{other}» aún no está portado a Rust (Fase 1)")),
     }
 }
 
+fn ensure_tray(app: &tauri::AppHandle) {
+    use tauri::{menu::{Menu, MenuItem}, tray::TrayIconBuilder, Manager};
+    if app.tray_by_id("alqan").is_some() { return; }
+    let (Ok(show), Ok(quit)) = (MenuItem::with_id(app, "show", "Abrir Alqan", true, None::<&str>), MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)) else { return };
+    let Ok(menu) = Menu::with_items(app, &[&show, &quit]) else { return };
+    let mut b = TrayIconBuilder::with_id("alqan").menu(&menu).tooltip("Alqan Launcher").on_menu_event(|a, e| {
+        if e.id.as_ref() == "quit" { a.exit(0); } else if let Some(w) = a.get_webview_window("main") { let _ = w.show(); let _ = w.set_focus(); }
+    }).on_tray_icon_event(|t, e| {
+        if let tauri::tray::TrayIconEvent::Click { .. } = e { if let Some(w) = t.app_handle().get_webview_window("main") { let _ = w.show(); let _ = w.set_focus(); } }
+    });
+    if let Some(i) = app.default_window_icon() { b = b.icon(i.clone()); }
+    let _ = b.build(app);
+}
+
 fn main() {
     tauri::Builder::default()
+        .on_window_event(|w, ev| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = ev {
+                let s = settings();
+                let app = w.app_handle().clone();
+                if s["closeToTray"] == true {
+                    api.prevent_close(); let _ = w.hide(); ensure_tray(&app);
+                } else if launch::is_running() && s["confirmExit"] != false {
+                    api.prevent_close();
+                    app.dialog().message("Minecraft sigue abierto. Si sales ahora, se cerrará el juego. ¿Salir?").title("Alqan Launcher")
+                        .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancel).show(move |yes| { if yes { app.exit(0); } });
+                }
+            }
+        })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![alqan])
