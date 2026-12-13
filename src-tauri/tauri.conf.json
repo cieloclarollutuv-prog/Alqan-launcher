@@ -9,5 +9,5 @@
     "windows": [{ "title": "Alqan Launcher", "width": 1100, "height": 720, "minWidth": 640, "minHeight": 480 }],
     "security": { "csp": null }
   },
-  "bundle": { "active": true, "targets": "all", "icon": ["icons/icon.png"] }
+  "bundle": { "active": true, "targets": "all", "icon": ["icons/icon.png", "icons/icon.ico"] }
 }
