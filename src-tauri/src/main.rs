@@ -11,6 +11,7 @@ mod updater;
 use serde_json::{json, Value};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_dialog::DialogExt;
+use tauri::Manager as _;
 use std::{fs, path::PathBuf};
 
 fn data_root() -> PathBuf {
