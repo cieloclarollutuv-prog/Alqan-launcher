@@ -124,7 +124,7 @@ pub async fn launch(app: AppHandle, root: PathBuf, game_dir: PathBuf, inst: Valu
 async fn prepare(app: &AppHandle, root: &Path, game_dir: &Path, inst: &Value, acc: &Value, settings: &Value) -> Result<Value, String> {
     let version = inst["version"].as_str().ok_or("Elige una instancia")?.to_string();
     let loader = inst["loader"].as_str().unwrap_or("vanilla");
-    if loader != "vanilla" { return Err(format!("{loader} aún no está portado a Rust (solo Vanilla por ahora).")); }
+    if !matches!(loader, "vanilla" | "fabric" | "quilt") { return Err(format!("{loader} aún no está portado a Rust (por ahora Vanilla, Fabric y Quilt).")); }
     let atype = acc["type"].as_str().unwrap_or("offline");
     if atype != "offline" { return Err("Las cuentas Microsoft/Ely.by/personalizada aún no están portadas a Rust (usa una cuenta offline).".into()); }
     let name = acc["name"].as_str().unwrap_or("");
@@ -143,7 +143,40 @@ async fn prepare(app: &AppHandle, root: &Path, game_dir: &Path, inst: &Value, ac
         let url = m["versions"].as_array().and_then(|a| a.iter().find(|v| v["id"] == version.as_str())).and_then(|v| v["url"].as_str()).ok_or(format!("Versión {version} no encontrada"))?.to_string();
         fetch_to(&c, &url, &vjson).await?;
     }
-    let vi: Value = serde_json::from_str(&fs::read_to_string(&vjson).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let mut vi: Value = serde_json::from_str(&fs::read_to_string(&vjson).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let mut loader_libs: Vec<Value> = vec![];
+    if loader != "vanilla" {
+        let api = if loader == "fabric" { "https://meta.fabricmc.net/v2/versions/loader" } else { "https://meta.quiltmc.org/v3/versions/loader" };
+        let list = get_json(&c, &format!("{api}/{version}")).await?;
+        let l = list.as_array().ok_or("Respuesta inválida")?;
+        if l.is_empty() { return Err(format!("{loader} no está disponible para Minecraft {version}")); }
+        let pick = l.iter().find(|x| x["loader"]["stable"].as_bool().unwrap_or_else(|| { let v = x["loader"]["version"].as_str().unwrap_or(""); !["alpha", "beta", "rc", "pre"].iter().any(|k| v.contains(k)) })).unwrap_or(&l[0]);
+        let lv = pick["loader"]["version"].as_str().ok_or("Sin versión del loader")?.to_string();
+        let pf = root.join("versions").join(format!("{loader}-{lv}-{version}.profile.json"));
+        if !pf.exists() {
+            let prof = get_json(&c, &format!("{api}/{version}/{lv}/profile/json")).await?;
+            fs::write(&pf, prof.to_string()).map_err(|e| e.to_string())?;
+        }
+        let prof: Value = serde_json::from_str(&fs::read_to_string(&pf).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        if !vi["arguments"].is_object() { return Err(format!("{loader} necesita Minecraft 1.13 o superior")); }
+        for lib in prof["libraries"].as_array().cloned().unwrap_or_default() {
+            let n = lib["name"].as_str().unwrap_or("");
+            let p: Vec<&str> = n.split(':').collect();
+            if p.len() < 3 { continue; }
+            let path = format!("{}/{}/{}/{}-{}.jar", p[0].replace('.', "/"), p[1], p[2], p[1], p[2]);
+            let base = lib["url"].as_str().unwrap_or("https://libraries.minecraft.net/");
+            loader_libs.push(json!({ "downloads": { "artifact": { "path": path, "url": format!("{}{}{}", base, if base.ends_with('/') { "" } else { "/" }, path) } } }));
+        }
+        for k in ["jvm", "game"] {
+            if let Some(extra) = prof["arguments"][k].as_array() {
+                let mut cur = vi["arguments"][k].as_array().cloned().unwrap_or_default();
+                cur.extend(extra.iter().cloned());
+                vi["arguments"][k] = Value::Array(cur);
+            }
+        }
+        if let Some(mc) = prof["mainClass"].as_str() { vi["mainClass"] = json!(mc); }
+        log(format!("Loader: {loader} {lv}"));
+    }
     let jar = vdir.join(format!("{version}.jar"));
     if !jar.exists() {
         log(format!("Descargando Minecraft {version}..."));
@@ -164,7 +197,9 @@ async fn prepare(app: &AppHandle, root: &Path, game_dir: &Path, inst: &Value, ac
     let mut cp: Vec<String> = Vec::new();
     let mut jobs: Vec<(String, PathBuf)> = Vec::new();
     let mut nat_jobs: Vec<(String, PathBuf)> = Vec::new();
-    for lib in vi["libraries"].as_array().cloned().unwrap_or_default() {
+    let mut all_libs = loader_libs;
+    all_libs.extend(vi["libraries"].as_array().cloned().unwrap_or_default());
+    for lib in all_libs {
         if !rules_allow(lib.get("rules")) { continue; }
         if let Some(a) = lib["downloads"].get("artifact") {
             if let (Some(p), Some(u)) = (a["path"].as_str(), a["url"].as_str()) {
