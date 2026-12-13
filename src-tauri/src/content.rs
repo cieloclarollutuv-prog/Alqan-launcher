@@ -59,7 +59,7 @@ pub async fn details(id: &str, version: &str) -> Result<Value, String> {
     }))
 }
 
-fn base_key(f: &str) -> String {
+pub fn base_key(f: &str) -> String {
     let lower = f.to_lowercase();
     let stem = lower.trim_end_matches(".jar").trim_end_matches(".zip");
     let mut out: Vec<&str> = vec![];

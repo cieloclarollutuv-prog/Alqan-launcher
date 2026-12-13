@@ -2,9 +2,11 @@
 // Todo lo demás responde "pendiente" hasta portarse; la interfaz (renderer/) es la misma.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod content;
+mod ext;
 mod launch;
 use serde_json::{json, Value};
 use tauri_plugin_opener::OpenerExt;
+use tauri_plugin_dialog::DialogExt;
 use std::{fs, path::PathBuf};
 
 fn data_root() -> PathBuf {
@@ -12,6 +14,7 @@ fn data_root() -> PathBuf {
     p.push("alqan-launcher");
     p
 }
+fn data() -> PathBuf { PathBuf::from(settings()["dataDir"].as_str().unwrap_or(".")) }
 fn file(name: &str) -> PathBuf { data_root().join(name) }
 fn read(name: &str, fallback: Value) -> Value {
     fs::read_to_string(file(name)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(fallback)
@@ -189,6 +192,100 @@ async fn alqan(app: tauri::AppHandle, channel: String, arg: Option<Value>) -> Re
             let r = content::install(arg["type"].as_str().unwrap_or("mod"), arg["projectId"].as_str().unwrap_or(""), inst["version"].as_str().unwrap_or(""), inst["loader"].as_str().unwrap_or("vanilla"), &d, &mut seen, 0).await?;
             Ok(json!(r))
         }
+        "ext:list" => Ok(ext::list(&data())),
+        "ext:bundle" => Ok(ext::bundle(&data())),
+        "ext:toggle" => ext::set_enabled(&data(), arg["id"].as_str().unwrap_or(""), arg["on"].as_bool().unwrap_or(false)),
+        "ext:remove" => ext::remove(&data(), arg.as_str().unwrap_or("")),
+        "ext:installBuilt" => ext::install(&data(), &ext::build(&arg)?),
+        "ext:openFolder" => {
+            let d = ext::root(&data()); fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+            app.opener().open_path(d.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())?; Ok(json!(true))
+        }
+        "ext:install" => {
+            let Some(f) = app.dialog().file().add_filter("Extensión de Alqan", &["alqanext", "zip"]).blocking_pick_file() else { return Ok(Value::Null) };
+            let p = f.into_path().map_err(|e| e.to_string())?;
+            ext::install(&data(), &fs::read(p).map_err(|e| e.to_string())?)
+        }
+        "ext:export" => {
+            let buf = ext::build(&arg)?;
+            let Some(f) = app.dialog().file().set_file_name(format!("{}.alqanext", arg["id"].as_str().unwrap_or("extension"))).add_filter("Extensión de Alqan", &["alqanext"]).blocking_save_file() else { return Ok(Value::Null) };
+            let p = f.into_path().map_err(|e| e.to_string())?;
+            fs::write(&p, buf).map_err(|e| e.to_string())?; Ok(json!(p.to_string_lossy()))
+        }
+        "ext:pickFont" => {
+            let Some(f) = app.dialog().file().add_filter("Fuente", &["ttf", "otf", "woff", "woff2"]).blocking_pick_file() else { return Ok(Value::Null) };
+            let p = f.into_path().map_err(|e| e.to_string())?;
+            let b = fs::read(&p).map_err(|e| e.to_string())?;
+            if b.len() > 3 * 1048576 { return Err("La fuente pesa más de 3 MB".into()); }
+            use base64::Engine;
+            Ok(json!({ "name": p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), "data": base64::engine::general_purpose::STANDARD.encode(b) }))
+        }
+        "catalog:list" => ext::fn_call("catalogList", None).await,
+        "forum:list" => ext::fn_call("forumList", None).await,
+        "forum:post" => ext::fn_call("forumPost", Some(json!({ "author": arg["author"].as_str().unwrap_or(""), "body": arg["body"].as_str().unwrap_or(""), "topic": arg["topic"].as_str().unwrap_or("") }))).await,
+        "catalog:install" => {
+            let x = ext::fn_call("catalogInstall", Some(json!({ "id": arg }))).await?;
+            ext::install(&data(), &ext::data_url_bytes(x["file_url"].as_str().unwrap_or(""))?)
+        }
+        "catalog:submitSpec" => {
+            let spec = &arg["spec"]; let meta = &arg["meta"];
+            let buf = ext::build(spec)?;
+            if buf.len() > 3 * 1024 * 1024 { return Err("La extensión pesa más de 3 MB".into()); }
+            let has = |k: &str| spec[k].as_object().map(|o| !o.is_empty()).unwrap_or(false);
+            let mut kinds = vec![];
+            if spec["theme"].is_object() { kinds.push("theme"); }
+            if spec["cssText"].as_str().map(|s| !s.is_empty()).unwrap_or(false) { kinds.push("css"); }
+            if has("icons") { kinds.push("icons"); }
+            if has("strings") { kinds.push("strings"); }
+            if spec["font"].is_object() { kinds.push("font"); }
+            ext::fn_call("catalogSubmit", Some(json!({ "name": spec["name"].as_str().unwrap_or("Extensión").chars().take(60).collect::<String>(),
+                "author": meta["author"].as_str().unwrap_or("Anónimo").chars().take(40).collect::<String>(),
+                "description": spec["description"].as_str().unwrap_or("").chars().take(300).collect::<String>(),
+                "version": spec["version"].as_str().unwrap_or("1.0.0"), "kinds": kinds, "file_url": ext::zip_data_url(&buf) }))).await?;
+            Ok(json!(true))
+        }
+        "catalog:publish" => {
+            let Some(f) = app.dialog().file().add_filter("Extensión de Alqan", &["alqanext", "zip"]).blocking_pick_file() else { return Ok(Value::Null) };
+            let buf = fs::read(f.into_path().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            if buf.len() > 3 * 1024 * 1024 { return Err("La extensión pesa más de 3 MB".into()); }
+            ext::fn_call("catalogSubmit", Some(json!({ "name": arg["name"].as_str().unwrap_or("Extensión").chars().take(60).collect::<String>(),
+                "author": arg["author"].as_str().unwrap_or("Anónimo").chars().take(40).collect::<String>(),
+                "description": arg["description"].as_str().unwrap_or("").chars().take(300).collect::<String>(),
+                "version": "1.0.0", "kinds": arg["kinds"], "file_url": ext::zip_data_url(&buf) }))).await?;
+            Ok(json!(true))
+        }
+        "storage:list" => Ok(ext::storage_list(&data(), &instances())),
+        "storage:delete" => {
+            let kind = arg["kind"].as_str().unwrap_or(""); let id = arg["id"].as_str().unwrap_or("");
+            let t = ext::storage_target(&data(), kind, id)?;
+            if kind == "instance" { save_instances(instances().into_iter().filter(|i| i["id"] != id).collect())?; }
+            let _ = fs::remove_dir_all(t); Ok(json!(true))
+        }
+        "news:get" => {
+            let j: Value = reqwest::get("https://launchercontent.mojang.com/v2/javaPatchNotes.json").await.map_err(|e| e.to_string())?.json().await.map_err(|e| e.to_string())?;
+            let abs = |u: &str| if u.starts_with("https://") { u.to_string() } else { format!("https://launchercontent.mojang.com{u}") };
+            Ok(Value::Array(j["entries"].as_array().cloned().unwrap_or_default().into_iter().take(6).map(|e| json!({
+                "title": e["title"].as_str().unwrap_or(""), "version": e["version"].as_str().unwrap_or(""), "date": e["date"],
+                "text": e["shortText"].as_str().unwrap_or("").chars().take(220).collect::<String>(),
+                "image": e["image"]["url"].as_str().map(abs) }))).collect()))
+        }
+        "perf:optimize" => {
+            let id = arg.as_str().unwrap_or("");
+            let mut list = instances();
+            let i = list.iter().position(|x| x["id"] == id).ok_or("La instancia no existe")?;
+            if list[i]["loader"] == "vanilla" { list[i]["loader"] = json!("fabric"); save_instances(list.clone())?; }
+            let inst = list[i].clone();
+            let dir = instance_dir(id)?;
+            let have: Vec<String> = content::list(&dir, "mod")?.as_array().unwrap().iter().filter_map(|v| v.as_str().map(String::from)).collect();
+            let (mut added, mut skipped, mut failed) = (vec![], vec![], vec![]);
+            for slug in ["sodium", "lithium", "ferrite-core", "immediatelyfast", "entityculling", "modernfix"] {
+                if have.iter().any(|f| content::base_key(f) == slug.replace('-', "")) { skipped.push(slug); continue; }
+                let mut seen = std::collections::HashSet::new();
+                match content::install("mod", slug, inst["version"].as_str().unwrap_or(""), inst["loader"].as_str().unwrap_or("fabric"), &dir, &mut seen, 0).await { Ok(_) => added.push(slug), Err(_) => failed.push(slug) }
+            }
+            Ok(json!({ "instances": instances(), "added": added, "skipped": skipped, "failed": failed }))
+        }
+        "app:memory" => Ok(json!(0)),
         other => Err(format!("«{other}» aún no está portado a Rust (Fase 1)")),
     }
 }
@@ -196,6 +293,7 @@ async fn alqan(app: tauri::AppHandle, channel: String, arg: Option<Value>) -> Re
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![alqan])
         .run(tauri::generate_context!())
         .expect("error al iniciar Alqan Launcher");
