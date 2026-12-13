@@ -111,12 +111,12 @@ async fn versions(snapshots: bool) -> Result<Value, String> {
 async fn alqan(app: tauri::AppHandle, channel: String, arg: Option<Value>) -> Result<Value, String> {
     let arg = arg.unwrap_or(Value::Null);
     match channel.as_str() {
-        "app:init" => Ok(json!({
+        "app:init" => { import_electron(); Ok(json!({
             "settings": settings(),
             "instances": instances(),
             "accounts": public_accounts(),
             "appVersion": env!("CARGO_PKG_VERSION")
-        })),
+        })) }
         "settings:set" => {
             let mut s = settings();
             if let (Some(a), Some(p)) = (s.as_object_mut(), arg.as_object()) { for (k, v) in p { a.insert(k.clone(), v.clone()); } }
@@ -313,7 +313,7 @@ async fn alqan(app: tauri::AppHandle, channel: String, arg: Option<Value>) -> Re
             }
             Ok(json!({ "instances": instances(), "added": added, "skipped": skipped, "failed": failed }))
         }
-        "app:memory" => Ok(json!(0)),
+        "app:memory" => Ok(json!(std::fs::read_to_string("/proc/self/status").ok().and_then(|s| s.lines().find(|l| l.starts_with("VmRSS:")).and_then(|l| l.split_whitespace().nth(1).and_then(|n| n.parse::<u64>().ok()))).map(|kb| kb / 1024).unwrap_or(0))),
         "accounts:addMicrosoft" => { auth::add_microsoft(&app).await?; Ok(public_accounts()) }
         "accounts:addElyby" => { auth::add_elyby(&arg).await?; Ok(public_accounts()) }
         "accounts:addCustom" => { auth::add_custom(&arg).await?; Ok(public_accounts()) }
@@ -440,6 +440,20 @@ async fn alqan(app: tauri::AppHandle, channel: String, arg: Option<Value>) -> Re
     }
 }
 
+/// Primera vez: copia ajustes, instancias y cuentas de la versión Electron (mismo directorio de datos del juego).
+fn import_electron() {
+    if file("settings.json").exists() || file("instances.json").exists() { return; }
+    let base = dirs::config_dir().unwrap_or_default();
+    for name in ["Alqan Launcher", "alqan-launcher"] {
+        let old = base.join(name);
+        if old.join("instances.json").exists() || old.join("settings.json").exists() {
+            let _ = fs::create_dir_all(data_root());
+            for f in ["settings.json", "instances.json", "accounts.json"] { let _ = fs::copy(old.join(f), file(f)); }
+            return;
+        }
+    }
+}
+
 fn ensure_tray(app: &tauri::AppHandle) {
     use tauri::{menu::{Menu, MenuItem}, tray::TrayIconBuilder, Manager};
     if app.tray_by_id("alqan").is_some() { return; }
@@ -474,4 +488,31 @@ fn main() {
         .invoke_handler(tauri::generate_handler![alqan])
         .run(tauri::generate_context!())
         .expect("error al iniciar Alqan Launcher");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn ids() { assert!(valid_id("a1b2c3d4")); assert!(!valid_id("A1B2C3D4")); assert!(!valid_id("../etc")); assert_eq!(new_id().len(), 8); }
+    #[test] fn uuid_offline() { assert_eq!(launch::offline_uuid("Notch"), "b50ad385-829d-3141-a216-7e7d7539ba7f"); }
+    #[test] fn mcmeta_formats() { assert_eq!(packs::pack_format("1.20.1"), 15); assert_eq!(packs::pack_format("1.12.2"), 3); assert!(packs::mcmeta("1.21.4", "x").contains("pack_format")); }
+    #[test] fn ext_validation() {
+        assert!(ext::validate(&json!({ "id": "ab", "name": "x" })).is_err());
+        assert!(ext::validate(&json!({ "id": "mi-tema", "name": "Mi tema", "theme": { "colors": { "bg": "#112233", "accent": "javascript:1" } } })).unwrap()["theme"]["colors"]["accent"].is_null());
+        let z = ext::build(&json!({ "id": "mi-tema", "name": "Mi tema", "cssText": "@import url(http://x); a{background:url(http://evil)}" })).unwrap();
+        let dir = std::env::temp_dir().join("alqan-test-ext"); let _ = fs::remove_dir_all(&dir);
+        assert_eq!(ext::install(&dir, &z).unwrap(), json!("mi-tema"));
+        let css = ext::bundle(&dir)["css"].as_str().unwrap().to_string();
+        assert!(!css.contains("evil") && !css.contains("@import"));
+    }
+    #[test] fn diag() { assert!(launch::diagnose("java.lang.OutOfMemoryError").contains("memoria")); assert!(launch::diagnose("todo bien").is_empty()); }
+    #[tokio::test] async fn versions_online() { let v = versions(false).await.unwrap(); assert!(v.as_array().unwrap().iter().any(|x| x["id"] == "1.20.1")); }
+    #[tokio::test] async fn modrinth_online() {
+        let r = content::search(&json!({ "type": "mod", "query": "sodium", "version": "1.20.1", "loader": "fabric" })).await.unwrap();
+        assert!(!r.as_array().unwrap().is_empty());
+    }
+    #[tokio::test] async fn loaders_online() {
+        assert!(loaders::resolve_installer("forge", "1.20.1").await.is_ok());
+        assert!(loaders::resolve_installer("neoforge", "1.21.1").await.is_ok());
+    }
 }

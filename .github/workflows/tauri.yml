@@ -19,6 +19,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
+      - run: cargo test --release
+        working-directory: src-tauri
       - run: cargo install tauri-cli --version "^2" --locked
       - run: cargo tauri build
         working-directory: src-tauri
@@ -26,3 +28,13 @@ jobs:
         with:
           name: alqan-tauri-${{ matrix.os }}
           path: src-tauri/target/release/bundle/**
+      - name: Arranque de prueba (Linux, sin pantalla)
+        if: matrix.os == 'ubuntu-22.04'
+        working-directory: src-tauri
+        run: |
+          sudo apt-get install -y xvfb
+          set +e
+          xvfb-run -a timeout 20 target/release/alqan-launcher
+          code=$?
+          echo "exit=$code"
+          [ "$code" = "124" ]

@@ -109,6 +109,41 @@ fn extract_zip_to(bytes: &[u8], dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+pub fn diagnose(text: &str) -> String {
+    let rules: [(&str, &str); 9] = [
+        ("(?i)Failed to verify username|Invalid session|multiplayer\\.disconnect\\.unverified|Bad login|not authenticated", "El servidor es premium (online-mode) y esta cuenta no lo es. Entra con una cuenta Microsoft, o juega en servidores no premium / con tu servidor de cuentas o Ely.by."),
+        ("(?i)UnsupportedClassVersionError|class file version", "Java es demasiado antiguo para esta versión. Borra Java en Ajustes > Almacenamiento y vuelve a jugar: se descargará el correcto."),
+        ("(?i)Direct buffer memory|GL_OUT_OF_MEMORY|out of memory.*texture|Unable to stitch|Failed to stitch|Max(imum)? texture size|Texture atlas|Exception loading|Failed to load texture|Couldn't load texture", "Un paquete de texturas es demasiado pesado o está dañado para tu equipo. Desactívalo, usa una versión de menos resolución (16x o 32x), o baja los niveles de mipmap en Ajustes de vídeo."),
+        ("(?i)EXCEPTION_ACCESS_VIOLATION|SIGSEGV|A fatal error has been detected|hs_err_pid|nvoglv|atio6axx|ig9icd|ig4icd", "Se cayó el controlador de gráficos (fallo nativo). Actualiza los drivers de tu GPU; si pasa con un paquete de texturas, es demasiado pesado: usa uno de menos resolución."),
+        ("(?i)OutOfMemoryError|Could not reserve enough space|insufficient memory|Cannot allocate memory", "Falta memoria: baja la RAM de la instancia (por ejemplo a 3-4 GB) y cierra otros programas."),
+        ("(?i)Unrecognized VM option|Could not create the Java Virtual Machine|Error occurred during initialization of VM", "Java rechazó un argumento. Desactiva \"Optimización de Java\" en Ajustes y vacía los argumentos JVM de la instancia."),
+        ("(?i)UnknownHostException|SSLHandshake|PKIX|Connection timed out", "Problema de red o certificados: revisa tu internet, antivirus o VPN."),
+        ("(?i)Unexpected end of JSON input|Unexpected token .* in JSON", "Un archivo del juego estaba dañado. Vuelve a pulsar Jugar. Si sigue, borra la versión en Ajustes > Almacenamiento."),
+        ("(?i)authlib-injector|javaagent", "Falló el sistema de cuentas (authlib-injector). Revisa que la dirección del servidor de cuentas sea correcta."),
+    ];
+    for (re, msg) in rules { if regex::Regex::new(re).map(|r| r.is_match(text)).unwrap_or(false) { return msg.to_string(); } }
+    String::new()
+}
+
+fn crash_text(game_dir: &Path, since: std::time::SystemTime) -> String {
+    let mut text = String::new();
+    let newest = |dir: &Path, ok: &dyn Fn(&str) -> bool| -> Option<String> {
+        let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
+        for e in fs::read_dir(dir).ok()?.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if !ok(&n) { continue; }
+            let t = e.metadata().ok()?.modified().ok()?;
+            if t + std::time::Duration::from_secs(2) < since { continue; }
+            if best.as_ref().map(|b| t > b.0).unwrap_or(true) { best = Some((t, e.path())); }
+        }
+        fs::read_to_string(best?.1).ok().map(|s| s.chars().take(60000).collect())
+    };
+    if let Some(t) = newest(&game_dir.join("crash-reports"), &|n| n.ends_with(".txt")) { text.push('\n'); text.push_str(&t); }
+    if let Some(t) = newest(game_dir, &|n| n.starts_with("hs_err_pid") && n.ends_with(".log")) { text.push('\n'); text.push_str(&t); }
+    if let Ok(l) = fs::read_to_string(game_dir.join("logs").join("latest.log")) { let c: Vec<char> = l.chars().collect(); text.push('\n'); text.extend(c[c.len().saturating_sub(30000)..].iter()); }
+    text
+}
+
 pub fn repair(root: &Path, version: &str) {
     let _ = fs::remove_dir_all(root.join("versions").join(version));
     let _ = fs::remove_dir_all(root.join("assets").join("indexes"));
@@ -315,14 +350,21 @@ async fn prepare(app: &AppHandle, root: &Path, game_dir: &Path, inst: &Value, ac
     #[cfg(windows)] { cmd.creation_flags(0x08000000); }
     let mut child = cmd.spawn().map_err(|e| format!("No se pudo iniciar Java: {e}"))?;
     let t0 = std::time::Instant::now();
-    if let Some(o) = child.stdout.take() { let a = app.clone(); tauri::async_runtime::spawn(async move { let mut l = BufReader::new(o).lines(); while let Ok(Some(s)) = l.next_line().await { let _ = a.emit("game:log", s); } }); }
-    if let Some(o) = child.stderr.take() { let a = app.clone(); tauri::async_runtime::spawn(async move { let mut l = BufReader::new(o).lines(); while let Ok(Some(s)) = l.next_line().await { let _ = a.emit("game:log", s); } }); }
+    let since = std::time::SystemTime::now();
+    let tail = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    if let Some(o) = child.stdout.take() { let a = app.clone(); let t = tail.clone(); tauri::async_runtime::spawn(async move { let mut l = BufReader::new(o).lines(); while let Ok(Some(s)) = l.next_line().await { { let mut g = t.lock().unwrap(); g.push(s.clone()); if g.len() > 80 { g.remove(0); } } let _ = a.emit("game:log", s); } }); }
+    if let Some(o) = child.stderr.take() { let a = app.clone(); let t = tail.clone(); tauri::async_runtime::spawn(async move { let mut l = BufReader::new(o).lines(); while let Ok(Some(s)) = l.next_line().await { { let mut g = t.lock().unwrap(); g.push(s.clone()); if g.len() > 80 { g.remove(0); } } let _ = a.emit("game:log", s); } }); }
     let a = app.clone(); let id = inst["id"].clone(); let gd = game_dir.to_path_buf();
     tauri::async_runtime::spawn(async move {
         let code = child.wait().await.ok().and_then(|s| s.code()).unwrap_or(-1);
         RUNNING.store(false, Ordering::SeqCst);
         let _ = a.emit("game:log", format!("El juego terminó con código {code}"));
-        if code != 0 && t0.elapsed().as_secs() > 4 { let _ = a.emit("game:crash", json!({ "code": code, "hint": "", "packs": crate::packs::enabled(&gd), "instanceId": id })); }
+        if code != 0 {
+            let out = tail.lock().unwrap().join("\n");
+            let hint = diagnose(&format!("{out}\n{}", crash_text(&gd, since)));
+            if !hint.is_empty() { let _ = a.emit("game:log", format!("PISTA: {hint}")); }
+            if t0.elapsed().as_secs() > 4 { let _ = a.emit("game:crash", json!({ "code": code, "hint": hint, "packs": crate::packs::enabled(&gd), "instanceId": id })); }
+        }
         let _ = a.emit("game:closed", code);
     });
     let _ = app.emit("game:status", "running");
