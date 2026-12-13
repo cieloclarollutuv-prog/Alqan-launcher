@@ -86,7 +86,7 @@ fn perf_args(ram: i64) -> Vec<String> {
     a
 }
 
-fn offline_uuid(name: &str) -> String {
+pub fn offline_uuid(name: &str) -> String {
     let mut h = md5::compute(format!("OfflinePlayer:{name}")).0;
     h[6] = (h[6] & 0x0f) | 0x30;
     h[8] = (h[8] & 0x3f) | 0x80;
@@ -126,11 +126,14 @@ async fn prepare(app: &AppHandle, root: &Path, game_dir: &Path, inst: &Value, ac
     let loader = inst["loader"].as_str().unwrap_or("vanilla");
     if !matches!(loader, "vanilla" | "fabric" | "quilt") { return Err(format!("{loader} aún no está portado a Rust (por ahora Vanilla, Fabric y Quilt).")); }
     let atype = acc["type"].as_str().unwrap_or("offline");
-    if atype != "offline" { return Err("Las cuentas Microsoft/Ely.by/personalizada aún no están portadas a Rust (usa una cuenta offline).".into()); }
-    let name = acc["name"].as_str().unwrap_or("");
-    if !(3..=16).contains(&name.len()) || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-        return Err("El nombre de la cuenta debe tener de 3 a 16 caracteres (letras, números o _)".into());
+    if atype == "offline" {
+        let name = acc["name"].as_str().unwrap_or("");
+        if !(3..=16).contains(&name.len()) || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return Err("El nombre de la cuenta debe tener de 3 a 16 caracteres (letras, números o _)".into());
+        }
     }
+    let (a_token, a_uuid, a_name, a_utype, a_jvm) = crate::auth::resolve(acc, root).await?;
+    let name = a_name.as_str();
     fs::create_dir_all(game_dir).map_err(|e| e.to_string())?;
     let c = client();
     let log = |s: String| { let _ = app.emit("game:log", s); };
@@ -246,12 +249,13 @@ async fn prepare(app: &AppHandle, root: &Path, game_dir: &Path, inst: &Value, ac
         args.extend(perf_args(ram));
         log("Optimización de Java activada (G1GC afinado).".into());
     }
+    args.extend(a_jvm);
     args.extend(user_args);
 
     let vars: Vec<(&str, String)> = vec![
         ("auth_player_name", name.to_string()), ("version_name", version.clone()), ("game_directory", game_dir.to_string_lossy().to_string()),
         ("assets_root", root.join("assets").to_string_lossy().to_string()), ("assets_index_name", aid.clone()),
-        ("auth_uuid", offline_uuid(name)), ("auth_access_token", "0".into()), ("user_type", "legacy".into()), ("version_type", vi["type"].as_str().unwrap_or("release").into()),
+        ("auth_uuid", a_uuid.clone()), ("auth_access_token", a_token.clone()), ("user_type", a_utype.clone()), ("version_type", vi["type"].as_str().unwrap_or("release").into()),
         ("natives_directory", natives.to_string_lossy().to_string()), ("launcher_name", "Alqan".into()), ("launcher_version", "3.0".into()),
         ("classpath", cp.join(sep())), ("classpath_separator", sep().into()), ("library_directory", root.join("libraries").to_string_lossy().to_string()),
         ("user_properties", "{}".into()), ("game_assets", root.join("assets").to_string_lossy().to_string()), ("auth_session", "0".into()),

@@ -1,6 +1,7 @@
 // Alqan Launcher — backend en Rust (Tauri). Fase 1: núcleo (ajustes, instancias, cuentas, versiones).
 // Todo lo demás responde "pendiente" hasta portarse; la interfaz (renderer/) es la misma.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod auth;
 mod content;
 mod ext;
 mod launch;
@@ -286,6 +287,30 @@ async fn alqan(app: tauri::AppHandle, channel: String, arg: Option<Value>) -> Re
             Ok(json!({ "instances": instances(), "added": added, "skipped": skipped, "failed": failed }))
         }
         "app:memory" => Ok(json!(0)),
+        "accounts:addMicrosoft" => { auth::add_microsoft(&app).await?; Ok(public_accounts()) }
+        "accounts:addElyby" => { auth::add_elyby(&arg).await?; Ok(public_accounts()) }
+        "accounts:addCustom" => { auth::add_custom(&arg).await?; Ok(public_accounts()) }
+        "accounts:uploadSkin" => {
+            let id = arg["id"].as_str().unwrap_or("");
+            let acc = read("accounts.json", json!([])).as_array().cloned().unwrap_or_default().into_iter().find(|a| a["id"] == id).ok_or("La cuenta no existe")?;
+            let Some(f) = app.dialog().file().add_filter("Skin (PNG 64x64)", &["png"]).blocking_pick_file() else { return Ok(public_accounts()) };
+            let png = fs::read(f.into_path().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            if !auth::valid_skin(&png) { return Err("La skin debe ser un PNG de 64x64 píxeles (máx. 64 KB).".into()); }
+            auth::upload_skin(&acc, &png, if arg["model"] == "slim" { "slim" } else { "default" }).await?;
+            Ok(public_accounts())
+        }
+        "skins:apply" => {
+            use base64::Engine;
+            let id = arg["id"].as_str().unwrap_or("");
+            let png = base64::engine::general_purpose::STANDARD.decode(arg["png"].as_str().unwrap_or("")).map_err(|_| "Skin no válida".to_string())?;
+            if !auth::valid_skin(&png) { return Err("Skin no válida".into()); }
+            let mut l = read("accounts.json", json!([])).as_array().cloned().unwrap_or_default();
+            let i = l.iter().position(|a| a["id"] == id).ok_or("La cuenta no existe")?;
+            if l[i]["type"] == "custom" { auth::upload_skin(&l[i].clone(), &png, if arg["model"] == "slim" { "slim" } else { "default" }).await?; }
+            let mut l = read("accounts.json", json!([])).as_array().cloned().unwrap_or_default();
+            if let Some(a) = l.iter_mut().find(|a| a["id"] == id) { a["skinPng"] = json!(base64::engine::general_purpose::STANDARD.encode(&png)); }
+            write("accounts.json", &Value::Array(l))?; Ok(public_accounts())
+        }
         other => Err(format!("«{other}» aún no está portado a Rust (Fase 1)")),
     }
 }
