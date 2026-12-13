@@ -5,6 +5,7 @@ mod auth;
 mod content;
 mod ext;
 mod launch;
+mod packs;
 use serde_json::{json, Value};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_dialog::DialogExt;
@@ -14,6 +15,15 @@ fn data_root() -> PathBuf {
     let mut p = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
     p.push("alqan-launcher");
     p
+}
+fn pk(id: &Value) -> Result<(Value, PathBuf), String> {
+    let i = instances().into_iter().find(|x| x["id"] == *id).ok_or("Elige una instancia")?;
+    let d = instance_dir(i["id"].as_str().unwrap_or(""))?; Ok((i, d))
+}
+fn jar_of(id: &Value) -> Result<PathBuf, String> {
+    let (i, _) = pk(id)?; let v = i["version"].as_str().unwrap_or("");
+    let jar = data().join("versions").join(v).join(format!("{v}.jar"));
+    if jar.exists() { Ok(jar) } else { Err("Inicia el juego una vez con esta versión para poder ver sus texturas originales.".into()) }
 }
 fn data() -> PathBuf { PathBuf::from(settings()["dataDir"].as_str().unwrap_or(".")) }
 fn file(name: &str) -> PathBuf { data_root().join(name) }
@@ -56,8 +66,22 @@ fn public_accounts() -> Value {
         .into_iter().map(|mut a| { if let Some(o) = a.as_object_mut() { o.remove("secret"); } a }).collect();
     Value::Array(list)
 }
-fn instances() -> Vec<Value> { read("instances.json", json!([])).as_array().cloned().unwrap_or_default() }
-fn save_instances(l: Vec<Value>) -> Result<Value, String> { let v = Value::Array(l); write("instances.json", &v)?; Ok(v) }
+pub fn file_url(p: &std::path::Path) -> String {
+    let t = urlencoding::encode(&p.to_string_lossy()).to_string();
+    let v = p.metadata().and_then(|m| m.modified()).ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis()).unwrap_or(0);
+    if cfg!(windows) { format!("http://asset.localhost/{t}?v={v}") } else { format!("asset://localhost/{t}?v={v}") }
+}
+fn with_icon(mut i: Value) -> Value {
+    if i["icon"] == "file" {
+        if let Some(id) = i["id"].as_str() { if let Ok(d) = instance_dir(id) { let f = d.join("alqan-icon.png"); i["iconUrl"] = json!(format!("{}&i={}", file_url(&f), i["iconV"].as_u64().unwrap_or(0))); } }
+    }
+    i
+}
+fn instances() -> Vec<Value> { read("instances.json", json!([])).as_array().cloned().unwrap_or_default().into_iter().map(with_icon).collect() }
+fn save_instances(l: Vec<Value>) -> Result<Value, String> {
+    let clean: Vec<Value> = l.iter().cloned().map(|mut i| { if let Some(o) = i.as_object_mut() { o.remove("iconUrl"); } i }).collect();
+    write("instances.json", &Value::Array(clean))?; Ok(Value::Array(l.into_iter().map(with_icon).collect()))
+}
 
 fn copy_dir(a: &PathBuf, b: &PathBuf) -> std::io::Result<()> {
     fs::create_dir_all(b)?;
@@ -310,6 +334,92 @@ async fn alqan(app: tauri::AppHandle, channel: String, arg: Option<Value>) -> Re
             let mut l = read("accounts.json", json!([])).as_array().cloned().unwrap_or_default();
             if let Some(a) = l.iter_mut().find(|a| a["id"] == id) { a["skinPng"] = json!(base64::engine::general_purpose::STANDARD.encode(&png)); }
             write("accounts.json", &Value::Array(l))?; Ok(public_accounts())
+        }
+        "packs:list" => { let (i, d) = pk(&arg)?; Ok(packs::list(&d, i["version"].as_str().unwrap_or(""))) }
+        "packs:create" => { let (i, d) = pk(&arg["id"])?; packs::create(&d, i["version"].as_str().unwrap_or(""), arg["name"].as_str().unwrap_or(""), arg["desc"].as_str().unwrap_or("")) }
+        "packs:import" => {
+            let (_, d) = pk(&arg)?;
+            let mut out = vec![];
+            if let Some(fs_) = app.dialog().file().add_filter("Paquete (.zip)", &["zip"]).blocking_pick_files() {
+                for f in fs_ { out.push(packs::import_zip(&d, &f.into_path().map_err(|e| e.to_string())?)?); }
+            }
+            Ok(json!(out))
+        }
+        "packs:files" => { let (_, d) = pk(&arg["id"])?; packs::files(&d, arg["name"].as_str().unwrap_or("")) }
+        "packs:putTexture" => {
+            let (_, d) = pk(&arg["id"])?;
+            let Some(f) = app.dialog().file().add_filter("PNG", &["png"]).blocking_pick_file() else { return Ok(json!(false)) };
+            packs::write_texture(&d, arg["name"].as_str().unwrap_or(""), arg["target"].as_str().unwrap_or(""), &fs::read(f.into_path().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?)?; Ok(json!(true))
+        }
+        "packs:readTexture" => { let (_, d) = pk(&arg["id"])?; packs::read_texture(&d, arg["name"].as_str().unwrap_or(""), arg["rel"].as_str().unwrap_or("")) }
+        "packs:saveTexture" => {
+            use base64::Engine;
+            let (_, d) = pk(&arg["id"])?;
+            let b = base64::engine::general_purpose::STANDARD.decode(arg["png"].as_str().unwrap_or("")).map_err(|_| "PNG inválido".to_string())?;
+            packs::write_texture(&d, arg["name"].as_str().unwrap_or(""), arg["target"].as_str().unwrap_or(""), &b)?; Ok(json!(true))
+        }
+        "icons:texture" => {
+            use base64::Engine;
+            let jar = data().join("versions").join(arg["version"].as_str().unwrap_or("")).join(format!("{}.jar", arg["version"].as_str().unwrap_or("")));
+            if !jar.exists() { return Ok(Value::Null); }
+            for c in arg["candidates"].as_array().cloned().unwrap_or_default() {
+                if let Ok(b) = packs::vanilla_read_bytes(&jar, &format!("assets/minecraft/textures/{}", c.as_str().unwrap_or(""))) {
+                    return Ok(json!(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b))));
+                }
+            }
+            Ok(Value::Null)
+        }
+        "packs:vanillaSearch" => packs::vanilla_search(&jar_of(&arg["id"])?, arg["q"].as_str().unwrap_or("")),
+        "packs:vanillaRead" => {
+            use base64::Engine;
+            let b = packs::vanilla_read_bytes(&jar_of(&arg["id"])?, arg["entry"].as_str().unwrap_or(""))?;
+            Ok(json!(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b))))
+        }
+        "packs:removeFile" => { let (_, d) = pk(&arg["id"])?; packs::remove_file(&d, arg["name"].as_str().unwrap_or(""), arg["rel"].as_str().unwrap_or(""))?; Ok(json!(true)) }
+        "packs:setMeta" => { let (i, d) = pk(&arg["id"])?; packs::set_meta(&d, i["version"].as_str().unwrap_or(""), arg["name"].as_str().unwrap_or(""), arg["desc"].as_str().unwrap_or(""))?; Ok(json!(true)) }
+        "packs:setIcon" => {
+            let (_, d) = pk(&arg["id"])?;
+            let Some(f) = app.dialog().file().add_filter("PNG", &["png"]).blocking_pick_file() else { return Ok(json!(false)) };
+            packs::set_icon(&d, arg["name"].as_str().unwrap_or(""), &f.into_path().map_err(|e| e.to_string())?)?; Ok(json!(true))
+        }
+        "packs:toggle" => {
+            let (i, d) = pk(&arg["id"])?; let on = arg["on"].as_bool().unwrap_or(false); let name = arg["name"].as_str().unwrap_or("");
+            packs::toggle(&d, i["version"].as_str().unwrap_or(""), name, on)?;
+            Ok(if on { packs::inspect(&d, name) } else { json!([]) })
+        }
+        "packs:disableAll" => { let (_, d) = pk(&arg)?; packs::disable_all(&d) }
+        "packs:delete" => { let (i, d) = pk(&arg["id"])?; packs::remove(&d, i["version"].as_str().unwrap_or(""), arg["name"].as_str().unwrap_or(""))?; Ok(json!(true)) }
+        "packs:export" => {
+            let (_, d) = pk(&arg["id"])?; let name = arg["name"].as_str().unwrap_or("paquete");
+            let Some(f) = app.dialog().file().set_file_name(format!("{name}.zip")).add_filter("Zip", &["zip"]).blocking_save_file() else { return Ok(json!(false)) };
+            packs::export_zip(&d, name, &f.into_path().map_err(|e| e.to_string())?)?; Ok(json!(true))
+        }
+        "packs:openFolder" => {
+            let (_, d) = pk(&arg)?; let d = d.join("resourcepacks"); fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+            app.opener().open_path(d.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())?; Ok(json!(true))
+        }
+        "modpack:install" => {
+            let inst = packs::install_pack(&app, &data(), arg.as_str().unwrap_or("")).await?;
+            let mut list: Vec<Value> = read("instances.json", json!([])).as_array().cloned().unwrap_or_default();
+            let id = inst["id"].clone(); list.push(inst);
+            Ok(json!({ "instances": save_instances(list)?, "created": id }))
+        }
+        "theme:pickImage" => {
+            let Some(f) = app.dialog().file().add_filter("Imágenes", &["png", "jpg", "jpeg", "webp", "gif"]).blocking_pick_file() else { return Ok(Value::Null) };
+            let src = f.into_path().map_err(|e| e.to_string())?;
+            let dir = data_root().join("backgrounds"); let _ = fs::remove_dir_all(&dir); fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let ext = src.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_else(|| "png".into());
+            let dest = dir.join(format!("bg.{ext}")); fs::copy(&src, &dest).map_err(|e| e.to_string())?;
+            Ok(json!(file_url(&dest)))
+        }
+        "instances:pickIcon" => {
+            let id = arg.as_str().unwrap_or("");
+            let Some(f) = app.dialog().file().add_filter("Imágenes", &["png", "jpg", "jpeg", "webp", "gif"]).blocking_pick_file() else { return Ok(Value::Array(instances())) };
+            let d = instance_dir(id)?; fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+            fs::copy(f.into_path().map_err(|e| e.to_string())?, d.join("alqan-icon.png")).map_err(|e| e.to_string())?;
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+            let mut l = instances(); for i in l.iter_mut() { if i["id"] == id { i["icon"] = json!("file"); i["iconV"] = json!(now); } }
+            save_instances(l)
         }
         other => Err(format!("«{other}» aún no está portado a Rust (Fase 1)")),
     }

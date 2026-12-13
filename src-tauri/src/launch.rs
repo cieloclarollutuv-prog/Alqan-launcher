@@ -135,6 +135,7 @@ async fn prepare(app: &AppHandle, root: &Path, game_dir: &Path, inst: &Value, ac
     let (a_token, a_uuid, a_name, a_utype, a_jvm) = crate::auth::resolve(acc, root).await?;
     let name = a_name.as_str();
     fs::create_dir_all(game_dir).map_err(|e| e.to_string())?;
+    if atype != "microsoft" { if let Some(b) = acc["skinPng"].as_str() { use base64::Engine; if let Ok(png) = base64::engine::general_purpose::STANDARD.decode(b) { let _ = crate::packs::apply_skin(game_dir, &version, &png); } } }
     let c = client();
     let log = |s: String| { let _ = app.emit("game:log", s); };
 
@@ -291,12 +292,12 @@ async fn prepare(app: &AppHandle, root: &Path, game_dir: &Path, inst: &Value, ac
     let t0 = std::time::Instant::now();
     if let Some(o) = child.stdout.take() { let a = app.clone(); tauri::async_runtime::spawn(async move { let mut l = BufReader::new(o).lines(); while let Ok(Some(s)) = l.next_line().await { let _ = a.emit("game:log", s); } }); }
     if let Some(o) = child.stderr.take() { let a = app.clone(); tauri::async_runtime::spawn(async move { let mut l = BufReader::new(o).lines(); while let Ok(Some(s)) = l.next_line().await { let _ = a.emit("game:log", s); } }); }
-    let a = app.clone(); let id = inst["id"].clone();
+    let a = app.clone(); let id = inst["id"].clone(); let gd = game_dir.to_path_buf();
     tauri::async_runtime::spawn(async move {
         let code = child.wait().await.ok().and_then(|s| s.code()).unwrap_or(-1);
         RUNNING.store(false, Ordering::SeqCst);
         let _ = a.emit("game:log", format!("El juego terminó con código {code}"));
-        if code != 0 && t0.elapsed().as_secs() > 4 { let _ = a.emit("game:crash", json!({ "code": code, "hint": "", "packs": [], "instanceId": id })); }
+        if code != 0 && t0.elapsed().as_secs() > 4 { let _ = a.emit("game:crash", json!({ "code": code, "hint": "", "packs": crate::packs::enabled(&gd), "instanceId": id })); }
         let _ = a.emit("game:closed", code);
     });
     let _ = app.emit("game:status", "running");
