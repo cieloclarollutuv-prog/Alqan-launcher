@@ -1,7 +1,9 @@
 // Alqan Launcher — backend en Rust (Tauri). Fase 1: núcleo (ajustes, instancias, cuentas, versiones).
 // Todo lo demás responde "pendiente" hasta portarse; la interfaz (renderer/) es la misma.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod launch;
 use serde_json::{json, Value};
+use tauri_plugin_opener::OpenerExt;
 use std::{fs, path::PathBuf};
 
 fn data_root() -> PathBuf {
@@ -52,6 +54,15 @@ fn public_accounts() -> Value {
 fn instances() -> Vec<Value> { read("instances.json", json!([])).as_array().cloned().unwrap_or_default() }
 fn save_instances(l: Vec<Value>) -> Result<Value, String> { let v = Value::Array(l); write("instances.json", &v)?; Ok(v) }
 
+fn copy_dir(a: &PathBuf, b: &PathBuf) -> std::io::Result<()> {
+    fs::create_dir_all(b)?;
+    for e in fs::read_dir(a)? {
+        let e = e?; let t = b.join(e.file_name());
+        if e.path().is_dir() { copy_dir(&e.path(), &t)?; } else { fs::copy(e.path(), t)?; }
+    }
+    Ok(())
+}
+
 async fn versions(snapshots: bool) -> Result<Value, String> {
     let m: Value = reqwest::get("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json")
         .await.map_err(|e| e.to_string())?.json().await.map_err(|e| e.to_string())?;
@@ -65,7 +76,7 @@ async fn versions(snapshots: bool) -> Result<Value, String> {
 }
 
 #[tauri::command]
-async fn alqan(channel: String, arg: Option<Value>) -> Result<Value, String> {
+async fn alqan(app: tauri::AppHandle, channel: String, arg: Option<Value>) -> Result<Value, String> {
     let arg = arg.unwrap_or(Value::Null);
     match channel.as_str() {
         "app:init" => Ok(json!({
@@ -119,6 +130,47 @@ async fn alqan(channel: String, arg: Option<Value>) -> Result<Value, String> {
             let id = arg.as_str().unwrap_or("");
             let l: Vec<Value> = read("accounts.json", json!([])).as_array().cloned().unwrap_or_default().into_iter().filter(|a| a["id"] != id).collect();
             write("accounts.json", &Value::Array(l))?; Ok(public_accounts())
+        }
+        "game:launch" => {
+            let s = settings();
+            let inst = instances().into_iter().find(|i| i["id"] == arg["instanceId"]).ok_or("Elige una instancia")?;
+            let accs = read("accounts.json", json!([])).as_array().cloned().unwrap_or_default();
+            let acc = accs.into_iter().find(|a| a["id"] == arg["accountId"]).ok_or("Elige una cuenta")?;
+            let root = PathBuf::from(s["dataDir"].as_str().unwrap_or("."));
+            let gd = instance_dir(inst["id"].as_str().unwrap_or(""))?;
+            launch::launch(app, root, gd, inst, acc, s).await
+        }
+        "game:repair" => {
+            let inst = instances().into_iter().find(|i| i["id"] == arg).ok_or("Elige una instancia")?;
+            launch::repair(&PathBuf::from(settings()["dataDir"].as_str().unwrap_or(".")), inst["version"].as_str().unwrap_or(""));
+            Ok(json!(true))
+        }
+        "instances:duplicate" => {
+            let id = arg.as_str().unwrap_or("");
+            let mut list = instances();
+            let mut copy = list.iter().find(|x| x["id"] == id).cloned().ok_or("La instancia no existe")?;
+            let nid = new_id();
+            let (a, b) = (instance_dir(id)?, instance_dir(&nid)?);
+            if a.exists() { copy_dir(&a, &b).map_err(|e| e.to_string())?; }
+            copy["name"] = json!(format!("{} (copia)", copy["name"].as_str().unwrap_or("")));
+            copy["id"] = json!(nid);
+            list.push(copy);
+            save_instances(list)
+        }
+        "instances:openFolder" => {
+            let d = instance_dir(arg.as_str().unwrap_or(""))?;
+            fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+            app.opener().open_path(d.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())?; Ok(json!(true))
+        }
+        "app:openDataDir" => {
+            let d = PathBuf::from(settings()["dataDir"].as_str().unwrap_or("."));
+            fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+            app.opener().open_path(d.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())?; Ok(json!(true))
+        }
+        "app:openExternal" => {
+            let u = arg.as_str().unwrap_or("");
+            if !(u.starts_with("https://") || u.starts_with("http://")) { return Err("URL no permitida".into()); }
+            app.opener().open_url(u, None::<&str>).map_err(|e| e.to_string())?; Ok(json!(true))
         }
         other => Err(format!("«{other}» aún no está portado a Rust (Fase 1)")),
     }
