@@ -1,6 +1,7 @@
 // Alqan Launcher — backend en Rust (Tauri). Fase 1: núcleo (ajustes, instancias, cuentas, versiones).
 // Todo lo demás responde "pendiente" hasta portarse; la interfaz (renderer/) es la misma.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod content;
 mod launch;
 use serde_json::{json, Value};
 use tauri_plugin_opener::OpenerExt;
@@ -171,6 +172,22 @@ async fn alqan(app: tauri::AppHandle, channel: String, arg: Option<Value>) -> Re
             let u = arg.as_str().unwrap_or("");
             if !(u.starts_with("https://") || u.starts_with("http://")) { return Err("URL no permitida".into()); }
             app.opener().open_url(u, None::<&str>).map_err(|e| e.to_string())?; Ok(json!(true))
+        }
+        "content:search" => content::search(&arg).await,
+        "content:details" => content::details(arg["id"].as_str().unwrap_or(""), arg["version"].as_str().unwrap_or("")).await,
+        "content:list" => content::list(&instance_dir(arg["instanceId"].as_str().unwrap_or(""))?, arg["type"].as_str().unwrap_or("")),
+        "content:remove" => {
+            let d = instance_dir(arg["instanceId"].as_str().unwrap_or(""))?;
+            let t = arg["type"].as_str().unwrap_or("");
+            content::remove(&d, t, arg["filename"].as_str().unwrap_or(""))?;
+            let _ = t; Ok(json!(true))
+        }
+        "content:install" => {
+            let inst = instances().into_iter().find(|i| i["id"] == arg["instanceId"]).ok_or("Elige una instancia")?;
+            let d = instance_dir(inst["id"].as_str().unwrap_or(""))?;
+            let mut seen = std::collections::HashSet::new();
+            let r = content::install(arg["type"].as_str().unwrap_or("mod"), arg["projectId"].as_str().unwrap_or(""), inst["version"].as_str().unwrap_or(""), inst["loader"].as_str().unwrap_or("vanilla"), &d, &mut seen, 0).await?;
+            Ok(json!(r))
         }
         other => Err(format!("«{other}» aún no está portado a Rust (Fase 1)")),
     }
