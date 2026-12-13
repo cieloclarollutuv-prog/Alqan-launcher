@@ -292,7 +292,7 @@ async fn alqan(app: tauri::AppHandle, channel: String, arg: Option<Value>) -> Re
             Ok(Value::Array(j["entries"].as_array().cloned().unwrap_or_default().into_iter().take(6).map(|e| json!({
                 "title": e["title"].as_str().unwrap_or(""), "version": e["version"].as_str().unwrap_or(""), "date": e["date"],
                 "text": e["shortText"].as_str().unwrap_or("").chars().take(220).collect::<String>(),
-                "image": e["image"]["url"].as_str().map(abs) }))).collect()))
+                "image": e["image"]["url"].as_str().map(abs) })).collect()))
         }
         "perf:optimize" => {
             let id = arg.as_str().unwrap_or("");
