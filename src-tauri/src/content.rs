@@ -86,7 +86,7 @@ pub fn remove(inst_dir: &Path, t: &str, filename: &str) -> Result<Value, String>
 }
 
 pub fn install<'a>(t: &'a str, project: &'a str, version: &'a str, loader: &'a str, inst_dir: &'a Path, seen: &'a mut HashSet<String>, depth: u8)
-    -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<String>, String>> + 'a>> {
+    -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<String>, String>> + Send + 'a>> {
     Box::pin(async move {
         if seen.contains(project) || depth > 3 { return Ok(vec![]); }
         seen.insert(project.to_string());
