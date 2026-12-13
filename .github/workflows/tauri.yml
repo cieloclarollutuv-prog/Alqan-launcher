@@ -1,0 +1,28 @@
+name: Tauri (Rust) build
+on:
+  workflow_dispatch:
+  push:
+    branches: [rust-tauri]
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
+      - run: cargo install tauri-cli --version "^2" --locked
+      - run: cargo tauri build
+        working-directory: src-tauri
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alqan-tauri-${{ matrix.os }}
+          path: src-tauri/target/release/bundle/**
