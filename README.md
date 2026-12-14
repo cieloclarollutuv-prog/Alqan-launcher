@@ -68,15 +68,19 @@ Es un falso positivo: el instalador no está firmado digitalmente y es un archiv
 
 ## Compilar
 
-**Windows (.exe)**: ejecuta `build-windows.bat` (o `npm install` y `npm run dist:win`). Genera un instalador y una versión portable en `dist/`.
+Alqan Launcher está escrito en **Rust** con [Tauri](https://tauri.app). La interfaz (`renderer/`) es HTML, CSS y JavaScript sin frameworks.
+
+Necesitas [Rust](https://rustup.rs) y las dependencias de Tauri para tu sistema (<https://tauri.app/start/prerequisites/>).
 
 ```bash
-npm install
-npm start            # desarrollo
-npm run dist:win     # .exe
-npm run dist:mac     # .dmg
-npm run dist:linux   # AppImage
+cargo install tauri-cli --version "^2" --locked
+cd src-tauri
+cargo tauri dev      # desarrollo
+cargo tauri build    # instalador (.exe / .dmg / .deb / AppImage)
+cargo test           # pruebas
 ```
+
+La versión anterior en Electron sigue disponible en la rama `electron-legacy`.
 
 Si subes el proyecto a GitHub y creas una etiqueta (`git tag v2.1.0 && git push --tags`), `.github/workflows/build.yml` compila las tres plataformas.
 

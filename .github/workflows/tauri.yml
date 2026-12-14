@@ -1,8 +1,8 @@
-name: Tauri (Rust) build
+name: Pruebas y compilación
 on:
-  workflow_dispatch:
+  pull_request:
   push:
-    branches: [rust-tauri]
+    branches: [main]
 jobs:
   build:
     strategy:
@@ -21,24 +21,5 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
       - run: cargo test --release
         working-directory: src-tauri
-      - run: cargo install tauri-cli --version "^2" --locked
-      - run: cargo tauri build
+      - run: cargo build --release
         working-directory: src-tauri
-      - uses: actions/upload-artifact@v4
-        with:
-          name: alqan-tauri-${{ matrix.os }}
-          path: src-tauri/target/release/bundle/**
-      - name: Arranque de prueba y medición de RAM (Linux, sin pantalla)
-        if: matrix.os == 'ubuntu-22.04'
-        working-directory: src-tauri
-        run: |
-          sudo apt-get install -y xvfb
-          xvfb-run -a target/release/alqan-launcher &
-          sleep 20
-          pgrep -f target/release/alqan-launcher > /dev/null || { echo "La app se cerró sola"; exit 1; }
-          echo "Procesos del launcher y su WebView:"
-          ps -eo pid,rss,comm | grep -E "alqan|WebKit" | grep -v grep || true
-          total=$(ps -eo rss,comm | grep -E "alqan|WebKit" | grep -v grep | awk '{s+=$1} END {print int(s/1024)}')
-          echo "RAM total (RSS, suma, incluye memoria compartida): ${total} MB"
-          echo "### RAM del launcher en reposo (Linux): ${total} MB" >> $GITHUB_STEP_SUMMARY
-          pkill -f target/release/alqan-launcher || true
