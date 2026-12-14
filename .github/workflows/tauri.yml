@@ -28,13 +28,17 @@ jobs:
         with:
           name: alqan-tauri-${{ matrix.os }}
           path: src-tauri/target/release/bundle/**
-      - name: Arranque de prueba (Linux, sin pantalla)
+      - name: Arranque de prueba y medición de RAM (Linux, sin pantalla)
         if: matrix.os == 'ubuntu-22.04'
         working-directory: src-tauri
         run: |
           sudo apt-get install -y xvfb
-          set +e
-          xvfb-run -a timeout 20 target/release/alqan-launcher
-          code=$?
-          echo "exit=$code"
-          [ "$code" = "124" ]
+          xvfb-run -a target/release/alqan-launcher &
+          sleep 20
+          pgrep -f target/release/alqan-launcher > /dev/null || { echo "La app se cerró sola"; exit 1; }
+          echo "Procesos del launcher y su WebView:"
+          ps -eo pid,rss,comm | grep -E "alqan|WebKit" | grep -v grep || true
+          total=$(ps -eo rss,comm | grep -E "alqan|WebKit" | grep -v grep | awk '{s+=$1} END {print int(s/1024)}')
+          echo "RAM total (RSS, suma, incluye memoria compartida): ${total} MB"
+          echo "### RAM del launcher en reposo (Linux): ${total} MB" >> $GITHUB_STEP_SUMMARY
+          pkill -f target/release/alqan-launcher || true
