@@ -1,5 +1,10 @@
 name: Tauri (Rust) release
 on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Etiqueta de la release de prueba'
+        default: 'rust-v3.0.0-alpha.1'
   push:
     tags: ['rust-v*']
 permissions:
@@ -25,8 +30,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: src-tauri
-          tagName: ${{ github.ref_name }}
-          releaseName: 'Alqan Launcher 3.0 (Rust) — prueba ${{ github.ref_name }}'
+          tagName: ${{ inputs.tag || github.ref_name }}
+          releaseName: 'Alqan Launcher 3.0 (Rust) — prueba ${{ inputs.tag || github.ref_name }}'
           releaseBody: 'Versión de prueba reescrita en Rust (Tauri). No reemplaza a la versión estable: prueba que abra y que puedas jugar, y avisa de cualquier error.'
           releaseDraft: false
           prerelease: true
