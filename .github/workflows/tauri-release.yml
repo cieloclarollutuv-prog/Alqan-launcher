@@ -1,0 +1,32 @@
+name: Tauri (Rust) release
+on:
+  push:
+    tags: ['rust-v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: src-tauri
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Alqan Launcher 3.0 (Rust) — prueba ${{ github.ref_name }}'
+          releaseBody: 'Versión de prueba reescrita en Rust (Tauri). No reemplaza a la versión estable: prueba que abra y que puedas jugar, y avisa de cualquier error.'
+          releaseDraft: false
+          prerelease: true
