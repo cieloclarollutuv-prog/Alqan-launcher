@@ -3,11 +3,57 @@
   "productName": "Alqan Launcher",
   "version": "3.0.0",
   "identifier": "app.alqan.launcher",
-  "build": { "frontendDist": "../renderer" },
+  "build": {
+    "frontendDist": "../renderer"
+  },
   "app": {
     "withGlobalTauri": true,
-    "windows": [{ "title": "Alqan Launcher", "width": 1100, "height": 720, "minWidth": 640, "minHeight": 480 }],
-    "security": { "csp": null, "assetProtocol": { "enable": true, "scope": ["**"] } }
+    "windows": [
+      {
+        "title": "Alqan Launcher",
+        "width": 1100,
+        "height": 720,
+        "minWidth": 640,
+        "minHeight": 480
+      }
+    ],
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "**"
+        ]
+      }
+    }
   },
-  "bundle": { "active": true, "targets": "all", "icon": ["icons/icon.png", "icons/icon.ico"] }
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis",
+      "dmg",
+      "app",
+      "deb",
+      "rpm",
+      "appimage"
+    ],
+    "category": "Game",
+    "shortDescription": "Launcher de Minecraft minimalista, moderno y de código abierto",
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "installer/header.bmp",
+        "sidebarImage": "installer/sidebar.bmp",
+        "installMode": "currentUser",
+        "languages": [
+          "Spanish"
+        ],
+        "displayLanguageSelector": false
+      }
+    }
+  }
 }
